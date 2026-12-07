@@ -57,8 +57,10 @@ uninstall)
     un="$(cut -d'|' -f3 <<< "$entries" | tr -d '"')"
     [[ -n "$un" ]] || { echo "::error title=Uninstall::no Apps entry to uninstall from"; exit 1; }
     echo "Uninstalling with $un"
-    code=0
-    MSYS_NO_PATHCONV=1 "$(cygpath -u "$un")" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$(cygpath -w "$logs/uninstall.log")" || code=$?
+    # Started as Windows starts it (Start-Process, waited for), not through Git Bash's own process start.
+    ulog="$(cygpath -w "$logs/uninstall.log")"
+    code="$(pwsh -NoProfile -Command "\$p = Start-Process -FilePath '$un' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=\"$ulog\"' -Wait -PassThru; \$p.ExitCode" | tr -d '\r' | tail -1)"
+    code="${code:-unknown}"
     # (The checks below decide; an exit code is reported with the uninstaller's log.)
     [[ $code == 0 ]] || echo "The uninstaller returned $code"
     # The uninstaller hands over to a copy of itself and returns at once: wait for it.
