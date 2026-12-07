@@ -73,12 +73,16 @@ if [[ -z "$iscc" ]]; then
     iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
 fi
 echo "Inno Setup: $iscc"
+# (An absolute output folder: Inno Setup reads a relative OutputDir against the .iss file's own folder.)
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
 args=(/Q "/DStage=$(cygpath -w "$stage")" "/DOutput=$(cygpath -w "$out")")
 if [[ $sign == 1 ]]; then
     args+=("/Sazure=pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File \$q$(cygpath -w "$here/scripts/windows/sign-file.ps1")\$q \$f" /DSign)
 fi
 # (MSYS must not rewrite the /D... and /S... switches as paths.)
 MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$iscc" "${args[@]}" "$(cygpath -w "$work/$product.iss")"
+[[ -f "$out/$product Installer.exe" ]] || { echo "::error title=Installer::Inno Setup did not write $out/$product Installer.exe"; exit 1; }
 cp "$stage/$product - Read Me.pdf" "$out/"
 ls -la "$out"
 echo "Built $out/$product Installer.exe ($([[ $sign == 1 ]] && echo signed || echo unsigned)), installs $disk"
