@@ -873,7 +873,7 @@ juce::File LiminalProcessor::saveUserPreset(const juce::String& name) {
         e->setAttribute("id", id);
         e->setAttribute("value", double(m.parameter->convertFrom0to1(m.parameter->getValue())));
     }
-    const auto file = folder.getChildFile(clean + brand::presetExtension);
+    const auto file = folder.getChildFile(brand::presetFileStem(clean) + brand::presetExtension);
     if (!xml.writeTo(file)) return {};
     currentPresetName = clean;
     return file;

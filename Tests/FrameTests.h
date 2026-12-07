@@ -17,10 +17,34 @@
 #include <ctime>
 #include <map>
 #include <thread>
-#include <sys/resource.h>
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #ifndef WIN32_LEAN_AND_MEAN
+  #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
+#else
+ #include <sys/resource.h>
+#endif
 
 namespace frames {
 
+#if JUCE_WINDOWS
+// Windows (2026-12-07): the same measures from GetThreadTimes / GetProcessTimes (100 ns units).
+inline double fileTimeMs(const FILETIME& f) { return double((ULONGLONG(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 10000.0; }
+double threadCpuMs() {
+    FILETIME created {}, exited {}, kernel {}, user {};
+    GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user);
+    return fileTimeMs(kernel) + fileTimeMs(user);
+}
+double processCpuMs() {
+    FILETIME created {}, exited {}, kernel {}, user {};
+    GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+    return fileTimeMs(kernel) + fileTimeMs(user);
+}
+#else
 double threadCpuMs() {
     timespec t {};
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
@@ -31,6 +55,7 @@ double processCpuMs() {
     getrusage(RUSAGE_SELF, &u);
     return (double(u.ru_utime.tv_sec) + double(u.ru_stime.tv_sec)) * 1000.0 + (double(u.ru_utime.tv_usec) + double(u.ru_stime.tv_usec)) / 1000.0;
 }
+#endif
 
 constexpr int cols = 12, rows = 8;
 // Mean brightness (0..255) of each tile of `area`, sampled every third pixel.

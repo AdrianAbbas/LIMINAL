@@ -19,8 +19,15 @@ namespace liminal {
 namespace ui::style {
 inline const juce::Colour ink(0xffe6efe9);   // overlay text: a pale, slightly green white
 inline const juce::Colour rec(0xffe0453a);
+// macOS and Linux keep JUCE's default sans serif (Lucida Grande on macOS). On Windows that default is
+// Verdana, much wider than Lucida Grande: Segoe UI (on every Windows 10 / 11) stays within the same
+// widths, so every label fits as it does on macOS (Windows build, 2026-12-07).
 inline juce::Font font(float height, bool bold = false) {
+#if JUCE_WINDOWS
+    return juce::Font(juce::FontOptions("Segoe UI", height, bold ? juce::Font::bold : juce::Font::plain)).withExtraKerningFactor(0.12f);
+#else
     return juce::Font(juce::FontOptions(height, bold ? juce::Font::bold : juce::Font::plain)).withExtraKerningFactor(0.12f);
+#endif
 }
 inline double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
 // A level (RMS, linear) as the battery meters' segments.

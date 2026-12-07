@@ -1,0 +1,11 @@
+{
+    "_comment": "The VST3 class IDs of VACANCY and VACANCY FX, the same on macOS, Windows and Linux: JUCE derives them from the plug-in codes (Veil / Lmnl, Wnwd / Tpfx), which never change (a new ID would leave every song with a missing plug-in). CI checks each built bundle's Contents/Resources/moduleinfo.json against this file (scripts/ci-check-vst3-ids.py).",
+    "VACANCY": {
+        "Audio Module Class": "ABCDEF019182FAEB5665696C4C6D6E6C",
+        "Component Controller Class": "ABCDEF011234ABCD5665696C4C6D6E6C"
+    },
+    "VACANCY FX": {
+        "Audio Module Class": "ABCDEF019182FAEB576E776454706678",
+        "Component Controller Class": "ABCDEF011234ABCD576E776454706678"
+    }
+}

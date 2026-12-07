@@ -1268,7 +1268,13 @@ int main(int argc, char** argv) {
         else if (arg == "--probe-treatment") return probeTreatment();
         else if (arg == "--probe-woodwind") return probeWoodwind();
         else if (arg == "--woodwind-snapshots" && i + 1 < argc) return writeWoodwindSnapshots(argv[++i]);
-        else if (arg == "--calibrate-woodwind") { setenv("WW_CALIBRATE", "1", 1); return probeWoodwind(); }
+        else if (arg == "--calibrate-woodwind") {
+#if JUCE_WINDOWS
+            _putenv_s("WW_CALIBRATE", "1");
+#else
+            setenv("WW_CALIBRATE", "1", 1);
+#endif
+            return probeWoodwind(); }
         else if (arg == "--render-woodwinds" && i + 1 < argc) return renderWoodwinds(argv[++i]);
         else if (arg == "--probe-voice-pitch") return probeVoicePitch();
         else if (arg == "--probe-click-pattern" && i + 1 < argc) return probeClickPattern(std::atoi(argv[++i]));

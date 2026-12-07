@@ -47,6 +47,24 @@ inline juce::File legacyPresetFolder(const LegacyPresets& l) {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile(l.company).getChildFile(l.product).getChildFile("Presets");
 }
 
+// The file name (without extension) a user preset called `clean` (already juce::File::createLegalFileName)
+// is saved under. The same as the name on macOS and Linux. On Windows (2026-12-07), names Windows
+// reserves (CON, NUL, COM1, ...) get an underscore after them and trailing dots or spaces are dropped,
+// which Windows would otherwise refuse or silently cut; the preset keeps its name inside the file.
+inline juce::String presetFileStem(const juce::String& clean) {
+#if JUCE_WINDOWS
+    auto stem = clean.trimCharactersAtEnd(". ");
+    if (stem.isEmpty()) stem = "Untitled";
+    static const juce::StringArray reserved { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+                                              "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+    const auto base = stem.upToFirstOccurrenceOf(".", false, false);
+    if (reserved.contains(base.trim(), true)) stem = base + "_" + stem.substring(base.length());   // "CON" -> "CON_"
+    return stem;
+#else
+    return clean;
+#endif
+}
+
 // A preset file this product reads: its own tag or one an earlier name wrote.
 inline bool isPresetTag(const juce::String& tag) {
     if (tag == presetTag) return true;

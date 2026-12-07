@@ -564,7 +564,7 @@ juce::File FxProcessor::saveUserPreset(const juce::String& name) {
         e->setAttribute("id", ranged->getParameterID());
         e->setAttribute("value", double(ranged->convertFrom0to1(ranged->getValue())));
     }
-    const auto file = folder.getChildFile(clean + brand::presetExtension);
+    const auto file = folder.getChildFile(brand::presetFileStem(clean) + brand::presetExtension);
     if (!xml.writeTo(file)) return {};
     currentPresetName = clean;
     return file;

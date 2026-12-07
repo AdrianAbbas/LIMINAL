@@ -11,6 +11,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(LIMINAL_BUILD_TESTS "Build the offline processor tests" ON)
+# VacancyHost (tools/vst3-host): a minimal VST3 host for CI's cross-platform checks (renders, saved
+# states, the editor at every scale). Off by default; the Windows and Linux CI jobs turn it on.
+option(LIMINAL_BUILD_HOST "Build VacancyHost, the VST3 host used by CI" OFF)
+# Windows (2026-12-07): the static MSVC runtime, so the VST3s need no Visual C++ redistributable.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "MSVC runtime (static)")
+endif()
 set(JUCE_PATH "" CACHE PATH "Existing JUCE 8.0.16 source (otherwise fetched)")
 if(JUCE_PATH)
     add_subdirectory("${JUCE_PATH}" "${CMAKE_BINARY_DIR}/JUCE" EXCLUDE_FROM_ALL)
@@ -194,4 +201,12 @@ if(LIMINAL_BUILD_TESTS)
     target_compile_definitions(TapewornFXTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
         LIMINAL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME tapeworn_fx_tests COMMAND TapewornFXTests)
+endif()
+if(LIMINAL_BUILD_HOST)
+    juce_add_console_app(VacancyHost PRODUCT_NAME "VacancyHost")
+    target_sources(VacancyHost PRIVATE tools/vst3-host/VacancyHost.cpp)
+    target_compile_definitions(VacancyHost PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(VacancyHost PRIVATE juce::juce_audio_utils juce::juce_audio_processors
+        PUBLIC juce::juce_recommended_config_flags)
 endif()
