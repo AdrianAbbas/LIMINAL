@@ -1058,7 +1058,7 @@ void testPresets(Suite& s) {
     const bool loaded = file.existsAsFile() && p.loadUserPreset(file) && p.parameters.getRawParameterValue(fxp::environment)->load() == aRoom;
     file.deleteFile();
     s.check(loaded, "your own presets save and load", file.getFullPathName().toStdString());
-    s.check(file.getParentDirectory().getFullPathName().endsWith("Windward Audio/VACANCY FX/Presets") && file.getFileExtension() == ".vacancyfxpreset",
+    s.check(file.getParentDirectory().getFullPathName().replaceCharacter('\\', '/').endsWith("Windward Audio/VACANCY FX/Presets")   /* (Windows: backslashes) */ && file.getFileExtension() == ".vacancyfxpreset",
             "your presets live in Windward Audio/VACANCY FX/Presets as .vacancyfxpreset files", file.getFullPathName().toStdString());
     // A preset saved with TAPEWORN FX (its folder, tag and extension) is carried over and loads (2026-11-07).
     {
