@@ -376,9 +376,6 @@ jobs:
     env:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
-      # Git Bash must not rewrite arguments that start with "/" as Windows paths (git sparse-checkout
-      # patterns such as /LICENSE, installer and signtool switches). Paths given here are mixed or relative.
-      MSYS_NO_PATHCONV: "1"
     steps:
       # Files are built and compared byte for byte (fixtures, the woodwinds' licence): no CRLF conversion.
       - name: Keep line endings as committed
@@ -428,7 +425,10 @@ jobs:
         with:
           path: ${{ runner.temp }}/vsco-woodwinds
           key: vsco2ce-1.1.0-28092772-woodwinds-windows-v1
+      # (Git Bash must not rewrite the sparse-checkout patterns, /LICENSE and the folders, as Windows paths.)
       - name: Fetch and prepare the CC0 woodwind samples (official source, licence checked, cached)
+        env:
+          MSYS_NO_PATHCONV: "1"
         run: bash scripts/ci-fetch-woodwinds.sh "$WTEMP/vsco-woodwinds" build/samples
       - name: Configure (x64, MSVC, Release, static runtime)
         run: >
