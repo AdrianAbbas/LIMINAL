@@ -1,3 +1,4 @@
+#include "StateRestore.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <cmath>
@@ -933,6 +934,7 @@ void LiminalProcessor::setStateInformation(const void* data, int sizeInBytes) {
         xml->removeChildElement(scenesXml, true);
     }
     parameters.replaceState(juce::ValueTree::fromXml(*xml));
+    settleSteppedParameters(*this, parameters);   // (a host's in-between value on a switch: onto the loaded step)
 }
 
 } // namespace liminal

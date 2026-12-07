@@ -1,3 +1,4 @@
+#include "StateRestore.h"
 #include "Fx/FxProcessor.h"
 #include "Fx/FxEditor.h"
 #include "Fx/FxLevelMatch.h"
@@ -631,6 +632,7 @@ void FxProcessor::setStateInformation(const void* data, int sizeInBytes) {
         xml->removeChildElement(other, true);
     }
     parameters.replaceState(juce::ValueTree::fromXml(*xml));
+    settleSteppedParameters(*this, parameters);   // (a host's in-between value on a switch: onto the loaded step)
     abStore[std::size_t(ab)] = snapshot();
     abStored[std::size_t(ab)] = true;
 }
