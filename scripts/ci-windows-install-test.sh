@@ -57,12 +57,28 @@ uninstall)
     un="$(cut -d'|' -f3 <<< "$entries" | tr -d '"')"
     [[ -n "$un" ]] || { echo "::error title=Uninstall::no Apps entry to uninstall from"; exit 1; }
     echo "Uninstalling with $un"
-    # Started as Windows starts it (Start-Process, waited for), not through Git Bash's own process start.
+    # Started as Windows starts it (Start-Process, waited for). Exit 1 is Inno Setup's "failed to
+    # initialise": the variants below are tried in turn and every exit code is reported.
     ulog="$(cygpath -w "$logs/uninstall.log")"
-    code="$(pwsh -NoProfile -Command "\$p = Start-Process -FilePath '$un' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=\"$ulog\"' -Wait -PassThru; \$p.ExitCode" | tr -d '\r' | tail -1)"
-    code="${code:-unknown}"
-    # (The checks below decide; an exit code is reported with the uninstaller's log.)
-    [[ $code == 0 ]] || echo "The uninstaller returned $code"
+    run_uninstaller() {   # arguments as one PowerShell list, e.g. "'/VERYSILENT','/NORESTART'"
+        pwsh -NoProfile -Command "\$p = Start-Process -FilePath '$un' -ArgumentList $1 -Wait -PassThru; \$p.ExitCode" | tr -d '\r' | tail -1
+    }
+    gone() { [[ ! -e "$vst3/${plugins[0]}.vst3" && -z "$(uninstall_entry)" ]]; }
+    for args in "'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=\"$ulog\"'" \
+                "'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'" \
+                "'/SILENT','/SUPPRESSMSGBOXES','/NORESTART'"; do
+        code="$(run_uninstaller "$args")"
+        echo "Uninstaller with $args returned ${code:-unknown}"
+        for _ in $(seq 1 30); do gone && break; sleep 2; done
+        gone && break
+    done
+    if ! gone; then
+        echo "--- diagnostics"
+        echo "TEMP=$TEMP"
+        grep -iE "uninst|error|fail" "$logs/install.log" 2>/dev/null | tr -d '\r' | tail -15 || true
+        pwsh -NoProfile -Command "Get-ChildItem \$env:TEMP -Force -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 8 | Format-Table -AutoSize Name,LastWriteTime | Out-String -Width 200;
+            Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-10)} -MaxEvents 12 -ErrorAction SilentlyContinue | Format-List TimeCreated,ProviderName,Id,Message | Out-String -Width 300" | tr -d '\r' | head -80 || true
+    fi
     # The uninstaller hands over to a copy of itself and returns at once: wait for it.
     for _ in $(seq 1 90); do
         left=0
