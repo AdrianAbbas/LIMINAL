@@ -1,7 +1,7 @@
 # VACANCY and VACANCY FX
 
-A cinematic environmental **instrument** by **Windward Audio** (AU / VST3, macOS; GarageBand and
-Logic Pro): playable, unsettling instruments placed inside liminal spaces.
+A cinematic environmental **instrument** by **Windward Audio** (AU / VST3 on macOS, GarageBand and
+Logic Pro; VST3 on Windows 10 / 11 x64): playable, unsettling instruments placed inside liminal spaces.
 
 **VACANCY FX**, also by **Windward Audio**: the audio **effect** built from the same
 repository - any sound (guitar, vocals, synths, drums, a whole mix) through VACANCY's ten places
@@ -52,6 +52,16 @@ Download `VACANCY-macOS-Universal` from the latest successful **Native build**
 Actions run, unzip it, and follow `INSTALL.txt` (run `bash install-mac.sh`): it installs both
 plug-ins, VACANCY and VACANCY FX, side by side.
 
+## Install (Windows)
+
+Download `VACANCY-1.0-Windows` (served as `VACANCY-1.0-Windows.zip`) from the latest successful
+**Native build** run on `main`, unzip it and run `VACANCY Installer.exe`. It installs both plug-ins,
+as VST3, to `C:\Program Files\Common Files\VST3`, with an uninstaller listed in Apps as
+"Windward Audio VACANCY". Presets you save go to `%APPDATA%\Windward Audio\VACANCY\Presets` (and
+`VACANCY FX\Presets`), the same files as `~/Library/Windward Audio/...` on a Mac; songs and presets
+open on either platform. Paths, signing and CI: [`docs/RELEASING.md`](docs/RELEASING.md#windows);
+hand checks in REAPER: [`MANUAL_TEST.md`](MANUAL_TEST.md); changes: [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Build
 
 ```bash
@@ -59,6 +69,14 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # add -DJUCE_PATH=... to use a 
 cmake --build build --parallel 4
 bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests
 build/TapewornFXTests_artefacts/Release/TapewornFXTests          # VACANCY FX's suite
+```
+
+On Windows (Visual Studio 2022 or later, x64 Developer Command Prompt or `ilammy/msvc-dev-cmd` in CI):
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+cmake --build build --parallel 4
+bash scripts/build-installer-windows.sh build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" dist-windows
 ```
 
 (The CMake targets and test binaries keep their internal names, `LIMINAL` and `TapewornFX`.)

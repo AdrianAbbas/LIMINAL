@@ -1,4 +1,7 @@
-# Releasing VACANCY and VACANCY FX (macOS signing and notarisation)
+# Releasing VACANCY and VACANCY FX (macOS signing and notarisation; Windows signing)
+
+The Windows build (VST3, Azure Artifact Signing, Inno Setup installer) is described in
+[Windows](#windows) at the end.
 
 VACANCY (the instrument) and VACANCY FX (the effect) are signed with the Developer ID of
 **LJP Records Inc.** (team ID **YYZP4W7G7D**, brand Windward Audio), notarised by Apple and shipped
@@ -162,3 +165,99 @@ API keys do not expire, but rotate one if it may have leaked or its owner leaves
   ```bash
   pkgutil --check-signature VACANCY.pkg
   ```
+
+## Windows
+
+VACANCY and VACANCY FX are also built for Windows in CI (job `windows`, on `windows-2025`): VST3 only,
+x64, MSVC, Release, the static runtime (no Visual C++ redistributable needed). Same sources, same
+recordings (fetched with `SAMPLES_TOKEN` as on macOS), same parameter IDs and the same VST3 class IDs
+as the macOS VST3s (`packaging/vst3-class-ids.json`, checked on macOS, Windows and Linux by
+`scripts/ci-check-vst3-ids.py`), so a song saved on one platform finds the plug-in, with its state, on
+the other. Version, AU codes and parameter IDs are not changed by the Windows build.
+
+### What CI does on Windows
+
+| Step | Script | When |
+| --- | --- | --- |
+| Build (Ninja, `cl`, ccache), `VacancyHost` (a minimal VST3 host, `tools/vst3-host`) | workflow | always |
+| Bundle gate: x64 DLL, no Visual C++ runtime imports, version resource says Windward Audio and the product name | `scripts/ci-windows-check-binaries.sh` | always |
+| VST3 class IDs identical to macOS / Linux | `scripts/ci-check-vst3-ids.py` | always |
+| The instrument's full suite (parallel shards) and VACANCY FX's suite; one re-run for timing misses | `scripts/run-tests-parallel.sh` | always |
+| Host render of the test phrase (INIT and three factory presets) and the saved states | `VacancyHost render` | always |
+| Editor at 100, 125, 150 and 200 % through the VST3 view's content scale, captured to PNG | `VacancyHost editor` | always |
+| Sign the two VST3 binaries (SHA-256, timestamp), `signtool verify /pa /v`, back into the bundles | `azure/artifact-signing-action@v1` | signing runs |
+| Installer `VACANCY Installer.exe` (Inno Setup 6); Inno signs the uninstaller and the installer | `scripts/build-installer-windows.sh`, `scripts/windows/sign-file.ps1` | always (signed on signing runs) |
+| `signtool verify /pa /v` on the installer, and on the installed uninstaller | workflow, `scripts/ci-windows-install-test.sh` | signing runs |
+| Silent install on the runner; bundles, recordings and the Apps entry checked | `scripts/ci-windows-install-test.sh install` | always |
+| pluginval, strictness 8, on the installed VACANCY and VACANCY FX | workflow | always |
+| Silent uninstall; bundles, uninstaller and Apps entry gone, a user's preset kept | `scripts/ci-windows-install-test.sh uninstall` | always |
+
+Then two small jobs compare the platforms (`crosscheck-windows`, `crosscheck-linux`): the Windows
+renders are null-tested against the Linux renders of the same commit (`scripts/ci-compare-renders.py`:
+identical, float noise at or below -60 dB, or numerical drift with the same loudness and spectrum pass;
+anything else fails), and the states each platform saved are loaded and rendered by the other's build
+(the parameters must match, and the render must match the saving platform's own render). The prepared
+recordings of both builds are fingerprinted (`scripts/ci-hash-inputs.py`) so a difference in sample
+preparation is told apart from a difference in the plug-in.
+
+Artifacts: `VACANCY-1.0-Windows` (the customer download: only `VACANCY Installer.exe` and
+`VACANCY - Read Me.pdf`, the same Read Me as macOS with its Windows section; GitHub serves it as
+`VACANCY-1.0-Windows.zip`), `VACANCY-dev-Windows` (the two `.vst3` bundles, for testing only), and
+`VACANCY-windows-diagnostics` (test logs, pluginval logs, editor captures, install logs, the rendered
+Inno Setup script). A run without signing still produces the customer artifact, with an unsigned
+installer, and a notice titled "Unsigned customer download" says so: do not give that one to
+customers (Windows SmartScreen warns about it). Tagged releases attach `VACANCY-1.0-Windows.zip` only
+when the run signed it.
+
+### When it signs
+
+As on macOS: only **pushes to `main`** and **manual runs**, never pull requests or forks, and only when
+all six secrets below exist. Otherwise the build is unsigned and a notice titled "Unsigned Windows build"
+says why; CI never fails because the secrets are absent.
+
+Signing order: the VST3 binaries (`Contents/x86_64-win/<name>.vst3`, copied under a `.dll` name for the
+action, signed, verified, copied back) before packaging; then Inno Setup signs the uninstaller it embeds
+and the installer it writes, through `scripts/windows/sign-file.ps1`, which calls `Invoke-ArtifactSigning`
+from the `ArtifactSigning` PowerShell module the action installed (same account, profile and
+credentials). Everything is SHA-256 with an RFC 3161 timestamp from `http://timestamp.acs.microsoft.com`,
+so signatures stay valid after Artifact Signing's short-lived certificates expire.
+
+### Secrets (Settings > Secrets and variables > Actions)
+
+| Secret | Contents |
+| --- | --- |
+| `AZURE_TENANT_ID` | the Microsoft Entra tenant (directory) ID of the app registration |
+| `AZURE_CLIENT_ID` | the app registration's application (client) ID |
+| `AZURE_CLIENT_SECRET` | a client secret of that app registration (the secret's value, not its ID) |
+| `AZURE_SIGNING_ENDPOINT` | the Artifact Signing account's endpoint for its region, e.g. `https://eus.codesigning.azure.net/` |
+| `AZURE_SIGNING_ACCOUNT` | the Artifact Signing account name |
+| `AZURE_CERT_PROFILE` | the certificate profile name (Public Trust) |
+
+The app registration needs the role **Artifact Signing Certificate Profile Signer** on the certificate
+profile (or the account). Secrets reach only the signing steps, as inputs or environment variables, and
+are never printed. A client secret expires (at most 24 months): renew it in Microsoft Entra ID > App
+registrations > Certificates & secrets, replace `AZURE_CLIENT_SECRET`, then start **Run workflow** on
+`main` and check that the Windows job's signing steps pass.
+
+Check a downloaded installer on any Windows PC (Developer Command Prompt):
+
+```bat
+signtool verify /pa /v "VACANCY Installer.exe"
+```
+
+### Where things go on Windows
+
+| What | macOS | Windows |
+| --- | --- | --- |
+| VST3 plug-ins (installer) | `/Library/Audio/Plug-Ins/VST3/VACANCY.vst3`, `VACANCY FX.vst3` | `C:\Program Files\Common Files\VST3\VACANCY.vst3`, `VACANCY FX.vst3` (the VST3 standard folder) |
+| The recordings | inside `VACANCY.vst3` (`Contents/Resources/Samples`) | the same, inside `VACANCY.vst3` |
+| Factory presets | compiled into the binaries | the same |
+| Users' presets | `~/Library/Windward Audio/VACANCY/Presets`, `~/Library/Windward Audio/VACANCY FX/Presets` | `%APPDATA%\Windward Audio\VACANCY\Presets`, `%APPDATA%\Windward Audio\VACANCY FX\Presets` |
+| Scene photographs (optional) | `~/Library/Windward Audio/<product>/Scenes` | `%APPDATA%\Windward Audio\<product>\Scenes` |
+| Host presets (`.vstpreset`) | `~/Library/Audio/Presets/Windward Audio/<product>` | `%USERPROFILE%\Documents\VST3 Presets\Windward Audio\<product>` (the host writes them) |
+| Uninstaller | (none; see above) | `C:\Program Files\Windward Audio\VACANCY\unins000.exe`, listed in Apps as "Windward Audio VACANCY" |
+
+The users' folders are JUCE's `userApplicationDataDirectory` (`~/Library` on macOS, `%APPDATA%` on
+Windows) plus `Windward Audio\<product>`, so the same code finds them on both. Preset files are the
+same format on both and can be copied across. The uninstaller never removes users' presets.
+

@@ -90,3 +90,33 @@ with `@NAME@`, `@KIND@`, `@KIND_ARTICLE@`, `@GARAGEBAND_PATH@`, `@LOGIC_PATH@`, 
 4. CI checks the expanded package: the title, that the distribution uses every page, the licence and
    both backgrounds, and that no page mentions an earlier name or a script
    (VACANCY: `scripts/ci-pkg-install-test.sh`).
+
+## Windows (2026-12-07)
+
+The same standard, rendered from the same `installer/` by `installer/render.py --inno`:
+
+| What | Name |
+| --- | --- |
+| Customer download | `<PRODUCT>-<version>-Windows.zip`, containing only `<PRODUCT> Installer.exe` and the same `<PRODUCT> - Read Me.pdf` |
+| Installer | `<PRODUCT> Installer.exe` (Inno Setup 6, x64, installs for all users; signed with Azure Artifact Signing) |
+| Apps / Add or Remove Programs | "Windward Audio `<PRODUCT>`", publisher Windward Audio; its `AppId` is derived from the product id (`uuid5`), so a new version replaces the old one |
+| Developer artifact | separate (`<PRODUCT>-dev-Windows`: the `.vst3` bundles, for testing only) |
+
+- Window title **`<PRODUCT> by Windward Audio`**. Pages: **Welcome** (the same text as macOS, naming
+  Windows music apps), **License** (`installer/EULA.rtf`, must be accepted), **Information** (the
+  Read Me page, `templates/readme-windows.txt.in`: what gets installed, requirements, where to find it,
+  support; Inno Setup shows it after the licence), **Ready**, **Finished** ("`<PRODUCT>` is installed.
+  Open your music app and find it under Windward Audio." and support@windwardaudio.com). No destination
+  or Start-menu page: the VST3 folder is fixed by the VST3 standard.
+- Installs every plug-in's `.vst3` bundle, whole, to `C:\Program Files\Common Files\VST3`; a new
+  version removes the old bundles first. The uninstaller and a copy of the Read Me go to
+  `C:\Program Files\Windward Audio\<PRODUCT>`. Uninstalling removes exactly that; users' presets
+  (`%APPDATA%\Windward Audio\...`) are never touched.
+- The Read Me PDF is one document for both platforms: the macOS sections, then a **Windows** section
+  (requirements, install, where to find it in REAPER and other apps, presets folder, uninstall).
+- `product.json` gains `min_windows` (default "10 or 11"); `templates/kinds.json` gains `reaper` (where
+  each kind is found in REAPER). Templates add `@MIN_WINDOWS@`, `@DISK_SPACE_WINDOWS@`, `@REAPER_PATH@`.
+- CI (VACANCY: `scripts/build-installer-windows.sh`) checks that no installer text, Read Me or file name
+  carries an earlier or internal name, then installs, validates and uninstalls on the runner
+  (`scripts/ci-windows-install-test.sh`).
+

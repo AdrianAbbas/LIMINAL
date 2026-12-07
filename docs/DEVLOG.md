@@ -94,6 +94,11 @@ the checklist below.
   - [x] Part 2 — install / uninstall / CI: the installer removes LIMINAL, TAPEWORN and TAPEWORN FX by name and by their old bundle IDs (user and system folders); package, artifacts, release `VACANCY-*`; bundle gate (names, IDs, no old name in any Info.plist); CI plants all the old copies and checks the registry lists each plug-in once under Windward Audio; AU harnesses: host-visible names, a TAPEWORN song and a TAPEWORN FX song restored — push `[skip ci]`
   - [x] Part 3 — tests (fixtures of sessions written by TAPEWORN and TAPEWORN FX themselves; preset carry-over from each old folder), README, manual (`docs/VACANCY_FX.md`), INSTALL.txt, docs, snapshots — push `[skip ci]`
   - [x] Part 4 — DEVLOG section + GarageBand handoff; final push **without** `[skip ci]`, wait for CI green
+- [ ] **Windows build 2026-12-07 — VACANCY and VACANCY FX 1.0.0 for Windows (VST3 x64), installer, signing** (section at the end) — the macOS build, its sound, the version, AU codes, VST3 class IDs and parameter IDs unchanged. Resume from the first unticked line:
+  - [x] Part 1 — port: Segoe UI on Windows (JUCE's Windows default, Verdana, is far wider than macOS's Lucida Grande), preset file names Windows refuses (CON, NUL, trailing dots), tests' CPU clocks and `setenv`; static MSVC runtime; `VacancyHost` (VST3 host for CI); VST3 class IDs committed and checked on every platform — push `[skip ci]`
+  - [x] Part 2 — CI: `windows` job (build, gate, tests, host render, editor at 100-200 %, Azure Artifact Signing, Inno Setup installer, install / pluginval 8 / uninstall, customer and developer artifacts), Linux reference renders, `crosscheck-windows` / `crosscheck-linux` (null test, state round trip) — push `[skip ci]`
+  - [x] Part 3 — docs: RELEASING (Windows, the six secrets, paths), INSTALLER_STANDARD (Windows), Read Me PDF Windows section, MANUAL_TEST (REAPER), README, CHANGELOG — final push **without** `[skip ci]`
+  - [ ] Part 4 — CI green; manual run (workflow_dispatch) on `main` for the Windows artifacts
 - [ ] 7 — Final sound/visual polish and validation (not in tonight's plan)
 - [x] **8 — The developer's own recordings from `AdrianAbbas/Samples`** (2026-11-02; section at the end) — *waiting for the developer's GarageBand listen*
   - [x] 8.1 Sample prep: `tools/sample-prep` copied from LIGHT SEEKER (prepare.py, sweeps.py, README; manifest rewritten for LIMINAL) + `liminal.py` (piano onset/damper, short->long handover aligned on the waveform, layer correlation, natural-decay tail, noises, stretch curve); `scripts/ci-fetch-samples.sh` fetches once for the recordings and the captures (replaces `ci-fetch-captures.sh`), prints `Prepared: N notes (set)`; never committed — push `[skip ci]`
@@ -3111,3 +3116,68 @@ Wear's hiss gain (`DSP/Liminality.cpp`, shared by VACANCY and VACANCY FX) lowere
 
 ## Hotfix 2026-11-11 — Mall ticking
 The mall's ticking was its fountain trickle (`DSP/Ambience.cpp`, shared by VACANCY and VACANCY FX): 35 instant-attack, high-Q drops a second, about 24 transients/s in a 60 s render of the mall's ambience alone (escalator drone 0/s, flicker none). It is now a soft continuous distant trickle (low-passed noise, level smoothed over ~80 ms): 0 transients/s in the bed; no other place uses the trickle.
+
+## Windows build 2026-12-07 — VACANCY and VACANCY FX 1.0.0 for Windows
+
+Goal: a Windows download that matches the macOS release in sound, features, presets and state, so a
+project saved on a Mac opens on Windows and the other way round. Nothing about the macOS build changes:
+not its sound, the version, the AU codes, the VST3 class IDs or any parameter ID. The only macOS-side
+CI addition is a read-only step that checks the built VST3s' class IDs.
+
+**Port.** The sources had no AppKit or Mac-only file code outside the AU harnesses (`tools/au-harness`,
+macOS only). What changed for Windows:
+- Font: `ui::style::font()` uses Segoe UI on Windows. JUCE's Windows default sans serif is Verdana,
+  much wider than Lucida Grande (macOS's default), which would crowd or cut the labels sized on macOS.
+  macOS and Linux keep the default.
+- Preset file names: `brand::presetFileStem()` (Windows only) keeps a preset called "CON" or "Night."
+  saveable (Windows reserves device names and drops trailing dots / spaces); the name inside the file is
+  unchanged. Elsewhere it returns the name as before.
+- Paths: users' presets and scene photographs already use JUCE's `userApplicationDataDirectory`, which
+  is `%APPDATA%` on Windows: `%APPDATA%\Windward Audio\VACANCY[ FX]\Presets` (macOS `~/Library/...`).
+  The recordings are found inside the bundle (`Contents/Resources/Samples`, from
+  `Contents/x86_64-win/VACANCY.vst3`), as on macOS. Paths table: `docs/RELEASING.md`.
+- Tests: the frame tests' CPU clocks (`getrusage` / `clock_gettime`) use `GetProcessTimes` /
+  `GetThreadTimes` on Windows; `--calibrate-woodwind` uses `_putenv_s`.
+- Build: the static MSVC runtime (`CMAKE_MSVC_RUNTIME_LIBRARY`), so no Visual C++ redistributable; CI
+  also checks the binaries import no runtime DLL. Checkouts keep LF line endings (`core.autocrlf false`):
+  the woodwinds' licence is checked by md5, and fixtures are read byte for byte.
+
+**VST3 identity.** JUCE derives the class IDs from the plug-in codes, so they are the same on every
+platform by construction; `packaging/vst3-class-ids.json` records them (`ABCDEF019182FAEB5665696C4C6D6E6C`
+VACANCY, `ABCDEF019182FAEB576E776454706678` VACANCY FX, controllers `ABCDEF011234ABCD...`) and
+`scripts/ci-check-vst3-ids.py` checks every built bundle's `moduleinfo.json` against it on macOS,
+Windows and Linux.
+
+**VacancyHost** (`tools/vst3-host`, built when `LIMINAL_BUILD_HOST=ON`: CI's Linux and Windows jobs).
+A minimal VST3 host: it loads the built bundles as a DAW does. `render` plays the test phrase (the
+instrument: a MIDI line, a chord, repeated notes, a bass note; the effect: plucked strings made from
+integer noise and a noise drum, the same bits on every platform) at 48 kHz in 512-sample blocks, for
+INIT and factory presets 1, 7 and 18, each from a fresh instance loaded with the saved state, twice (both
+renders must be identical: on Linux they are, bit for bit; a reused instance is not, since the places
+keep evolving across prepares). `load` loads another platform's states, writes the parameters and
+renders. `editor` sets the view's content scale to 100, 125, 150 and 200 % through
+`IPlugViewContentScaleSupport`, checks the size follows, and on Windows captures the window.
+
+**Cross-platform checks** (`crosscheck-windows`, `crosscheck-linux`): the Windows renders null-tested
+against the Linux renders; each platform loads the other's saved states (parameters must match; the
+render must match the saving platform's). Verdicts: identical, float noise (null at or below -60 dB),
+numerical drift (above -60 dB but loudness within 0.5 dB and every third-octave band within 1.5 dB),
+otherwise a mismatch that fails. The VST3 "Program" parameter (the host's preset list position) is not
+compared: it is not part of the saved state.
+
+**Installer** (`scripts/build-installer-windows.sh`, Inno Setup 6, rendered by `installer/render.py
+--inno` from the shared installer standard): "VACANCY by Windward Audio", Welcome / License / Read Me /
+Ready / Finished, both bundles to `C:\Program Files\Common Files\VST3`, uninstaller in Apps as "Windward
+Audio VACANCY". The Read Me PDF is the same document as on macOS, with a Windows section. CI checks that
+no installer text, Read Me or file name carries an earlier or internal name, installs silently, runs
+pluginval (strictness 8) on the installed copies and uninstalls (a user's preset is kept).
+
+**Signing** (Azure Artifact Signing, `azure/artifact-signing-action@v1`, the renamed Trusted Signing
+action): only for pushes to `main` and manual runs with all six secrets (`docs/RELEASING.md`); otherwise
+unsigned with a notice. The VST3 binaries are signed before packaging; Inno Setup signs the uninstaller
+and the installer with the same module (`scripts/windows/sign-file.ps1`); `signtool verify /pa /v`.
+
+Not changed, on purpose: the bundles' version stays 0.4.0 (the CMake project version, as in the macOS
+build; the installer and Read Me say 1.0 from `installer/product.json`), the AU codes (macOS only) and
+every parameter ID.
+
