@@ -4,17 +4,21 @@ standard (docs/INSTALLER_STANDARD.md). Python 3 standard library only.
 
     python3 installer/render.py --pkg-version <component version> --disk-space "<n> MB" \
         --resources <dir> --distribution <file> [--readme-pdf <file>] [--product installer/product.json]
+    python3 installer/render.py --pkg-version <version> --disk-space "<n> MB" \
+        --inno <file.iss> [--readme-pdf <file>]                      (Windows, 2026-12-07)
 
-Writes into --resources: welcome.html, readme.html, conclusion.html, EULA.rtf, background.png,
-background-dark.png; the productbuild distribution to --distribution; the Read Me PDF to
---readme-pdf. The wording is in installer/templates; installer/product.json holds the only
-per-product values.
+macOS: writes into --resources: welcome.html, readme.html, conclusion.html, EULA.rtf, background.png,
+background-dark.png; the productbuild distribution to --distribution. Windows: writes the Inno Setup
+script to --inno, with readme-windows.txt (the installer's Read Me page) and EULA.rtf beside it.
+Both: the Read Me PDF (one document for macOS and Windows) to --readme-pdf. The wording is in
+installer/templates; installer/product.json holds the only per-product values.
 """
 import argparse
 import json
 import re
 import shutil
 import sys
+import uuid
 import zlib
 from pathlib import Path
 
@@ -33,6 +37,7 @@ def load_product(path):
         sys.exit("render.py: 'id' must be lower-case letters and digits (it is used in com.windwardaudio.pkg.<id>)")
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", product["accent"]):
         sys.exit("render.py: 'accent' must be #rrggbb")
+    product.setdefault("min_windows", "10 or 11")
     return product
 
 
@@ -62,7 +67,7 @@ def plugin_values(product, html):
             sys.exit(f"render.py: plug-in kind must be one of {', '.join(kinds)}")
         name = esc(plugin["name"]) if html else plugin["name"]
         v = {"NAME": name, "KIND": kind["kind"], "KIND_ARTICLE": "an" if kind["kind"][0] in "aeiou" else "a"}
-        for key in ("garageband", "logic", "other"):
+        for key in ("garageband", "logic", "other", "reaper"):
             v[key.upper() + "_PATH"] = substitute(esc(kind[key]) if html else kind[key], {"NAME": name})
         out.append(v)
     return out
@@ -236,10 +241,14 @@ def main():
     ap.add_argument("--product", default=str(HERE / "product.json"))
     ap.add_argument("--pkg-version", required=True, help="the component packages' version (the bundles' version)")
     ap.add_argument("--disk-space", required=True, help='e.g. "420 MB"')
-    ap.add_argument("--resources", required=True)
-    ap.add_argument("--distribution", required=True)
+    ap.add_argument("--disk-space-windows", help="the Windows installation's size (default: --disk-space)")
+    ap.add_argument("--resources")
+    ap.add_argument("--distribution")
+    ap.add_argument("--inno", help="Windows: the Inno Setup script to write")
     ap.add_argument("--readme-pdf")
     args = ap.parse_args()
+    if not args.inno and not (args.resources and args.distribution):
+        ap.error("give --resources and --distribution (macOS), or --inno (Windows)")
 
     product = load_product(args.product)
     names = [p["name"] for p in product["plugins"]]
@@ -249,23 +258,40 @@ def main():
         "PKG_VERSION": args.pkg_version, "DESCRIPTION": product["description"],
         "MIN_MACOS": product["min_macos"], "MIN_MACOS_NAME": product["min_macos_name"],
         "DISK_SPACE": args.disk_space, "PLUGIN_NAMES": joined,
+        "MIN_WINDOWS": product["min_windows"], "DISK_SPACE_WINDOWS": args.disk_space_windows or args.disk_space,
     }
     html_values = {k: esc(v) for k, v in values.items()}
     html_values["STYLE"] = (TEMPLATES / "style.css").read_text(encoding="utf-8").strip()
 
-    res = Path(args.resources)
-    res.mkdir(parents=True, exist_ok=True)
-    for page in ("welcome", "readme", "conclusion"):
-        text = (TEMPLATES / f"{page}.html.in").read_text(encoding="utf-8")
-        (res / f"{page}.html").write_text(render(text, html_values, plugin_values(product, True)), encoding="utf-8")
-    for asset in ("EULA.rtf", "background.png", "background-dark.png"):
-        shutil.copyfile(HERE / asset, res / asset)
-    dist = (TEMPLATES / "distribution.xml.in").read_text(encoding="utf-8")
-    Path(args.distribution).write_text(render(dist, html_values, []), encoding="utf-8")
+    if args.resources:
+        res = Path(args.resources)
+        res.mkdir(parents=True, exist_ok=True)
+        for page in ("welcome", "readme", "conclusion"):
+            text = (TEMPLATES / f"{page}.html.in").read_text(encoding="utf-8")
+            (res / f"{page}.html").write_text(render(text, html_values, plugin_values(product, True)), encoding="utf-8")
+        for asset in ("EULA.rtf", "background.png", "background-dark.png"):
+            shutil.copyfile(HERE / asset, res / asset)
+        dist = (TEMPLATES / "distribution.xml.in").read_text(encoding="utf-8")
+        Path(args.distribution).write_text(render(dist, html_values, []), encoding="utf-8")
+    if args.inno:
+        iss = Path(args.inno)
+        iss.parent.mkdir(parents=True, exist_ok=True)
+        # The same product always has the same Windows installer identity (AppId), so a new version
+        # replaces the installed one and Add/Remove Programs lists it once.
+        quad = ".".join((re.findall(r"\d+", product["version"]) + ["0"] * 4)[:4])
+        inno_values = {**values, "APP_GUID": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{product['id']}.windwardaudio.com")).upper(),
+                       "VERSION_QUAD": quad}
+        plugins = plugin_values(product, False)
+        iss.write_text(render((TEMPLATES / "windows.iss.in").read_text(encoding="utf-8"), inno_values, plugins), encoding="utf-8")
+        readme = render((TEMPLATES / "readme-windows.txt.in").read_text(encoding="utf-8"), values, plugins)
+        (iss.parent / "readme-windows.txt").write_bytes(readme.replace("\n", "\r\n").encode("cp1252"))
+        shutil.copyfile(HERE / "EULA.rtf", iss.parent / "EULA.rtf")
     if args.readme_pdf:
         text = (TEMPLATES / "readme-pdf.txt.in").read_text(encoding="utf-8")
         readme_pdf(render(text, values, plugin_values(product, False)), product, args.readme_pdf)
-    print(f"render.py: {product['product']} installer resources in {res}"
+    print(f"render.py: {product['product']} installer "
+          + (f"resources in {args.resources}" if args.resources else "")
+          + (f"{', ' if args.resources else ''}Inno Setup script {args.inno}" if args.inno else "")
           + (f", Read Me {args.readme_pdf}" if args.readme_pdf else ""))
 
 

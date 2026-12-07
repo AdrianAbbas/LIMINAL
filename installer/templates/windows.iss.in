@@ -1,0 +1,73 @@
+; @PRODUCT@ by Windward Audio: the Windows installer (Inno Setup 6). Rendered by installer/render.py from
+; installer/templates/windows.iss.in (Windward Audio installer standard, docs/INSTALLER_STANDARD.md).
+; Compile with:  iscc /DStage=<folder with the .vst3 bundles and the Read Me> /DOutput=<folder> <this file>
+; Signing (optional): add /Sazure=<sign command with $f> /DSign (see scripts/build-installer-windows.sh).
+#ifndef Stage
+  #error Pass /DStage=<folder holding the .vst3 bundles and the Read Me PDF>
+#endif
+#ifndef Output
+  #define Output "."
+#endif
+
+[Setup]
+AppId={{@APP_GUID@}
+AppName=@PRODUCT@
+AppVersion=@VERSION@
+AppVerName=@PRODUCT@ @VERSION@
+AppPublisher=Windward Audio
+AppContact=support@windwardaudio.com
+AppSupportURL=mailto:support@windwardaudio.com
+AppCopyright=Windward Audio
+VersionInfoVersion=@VERSION_QUAD@
+VersionInfoCompany=Windward Audio
+VersionInfoDescription=@PRODUCT@ Installer
+VersionInfoProductName=@PRODUCT@
+VersionInfoProductVersion=@VERSION_QUAD@
+UninstallDisplayName=Windward Audio @PRODUCT@
+UninstallDisplayIcon={uninstallexe}
+; The plug-ins go to the VST3 folder ([Files]); {app} holds only the uninstaller and the Read Me.
+DefaultDirName={commonpf64}\Windward Audio\@PRODUCT@
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+DisableReadyPage=no
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequired=admin
+MinVersion=10.0
+WizardStyle=modern
+LicenseFile=EULA.rtf
+InfoBeforeFile=readme-windows.txt
+OutputDir={#Output}
+OutputBaseFilename=@PRODUCT@ Installer
+Compression=lzma2/max
+SolidCompression=yes
+SetupLogging=yes
+CloseApplications=no
+#ifdef Sign
+SignTool=azure
+SignedUninstaller=yes
+#endif
+
+[Messages]
+SetupWindowTitle=%1 by Windward Audio
+WelcomeLabel1=Welcome to @PRODUCT@ by Windward Audio.
+WelcomeLabel2=@DESCRIPTION@%n%nPlease quit REAPER, Ableton Live, Cubase, FL Studio and any other music apps before continuing.
+InfoBeforeLabel=What gets installed, and where to find it.
+FinishedHeadingLabel=@PRODUCT@ is installed.
+FinishedLabelNoIcons=Open your music app and find it under Windward Audio (rescan plug-ins if it asks).%n%nNeed help? support@windwardaudio.com
+FinishedLabel=Open your music app and find it under Windward Audio (rescan plug-ins if it asks).%n%nNeed help? support@windwardaudio.com
+
+[InstallDelete]
+; A new version replaces the bundles whole (no files left over from the one before).
+@EACH_PLUGIN@Type: filesandordirs; Name: "{commoncf64}\VST3\@NAME@.vst3"
+@END@
+
+[Files]
+@EACH_PLUGIN@Source: "{#Stage}\@NAME@.vst3\*"; DestDir: "{commoncf64}\VST3\@NAME@.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
+@END@Source: "{#Stage}\@PRODUCT@ - Read Me.pdf"; DestDir: "{app}"; Flags: ignoreversion
+
+[UninstallDelete]
+; Only what the installer wrote. The presets people saved (%APPDATA%\Windward Audio) are never touched.
+@EACH_PLUGIN@Type: filesandordirs; Name: "{commoncf64}\VST3\@NAME@.vst3"
+@END@Type: dirifempty; Name: "{app}"
+Type: dirifempty; Name: "{commonpf64}\Windward Audio"

@@ -1,0 +1,27 @@
+WHAT GETS INSTALLED
+
+@EACH_PLUGIN@  - @NAME@ (@KIND@)
+@END@
+
+Each as a VST3 plug-in, with its sounds and factory presets, for all users of this
+computer, in C:\Program Files\Common Files\VST3. Disk space: @DISK_SPACE_WINDOWS@.
+
+SYSTEM REQUIREMENTS
+
+  - Windows @MIN_WINDOWS@, 64-bit (x64)
+  - A music app that loads VST3 plug-ins (REAPER, Ableton Live, Cubase, FL Studio,
+    Studio One, Bitwig Studio, ...)
+
+WHERE TO FIND IT
+
+In your music app, @PRODUCT@ is listed under Windward Audio. Rescan plug-ins if
+your app asks.
+
+@EACH_PLUGIN@  - @NAME@ in REAPER: @REAPER_PATH@
+@END@
+
+The Read Me PDF in the download has the details.
+
+SUPPORT
+
+support@windwardaudio.com

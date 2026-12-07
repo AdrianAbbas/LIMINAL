@@ -7,7 +7,9 @@
 @EACH_PLUGIN@- @NAME@: @KIND_ARTICLE@ @KIND@, as an Audio Unit (AU) and a VST3 plug-in.
 @END@
 
-Everything is installed by @PRODUCT@ Installer.pkg, with the sounds and factory presets, for all users of this Mac.
+On a Mac, everything is installed by @PRODUCT@ Installer.pkg, with the sounds and factory presets, for all users of the Mac. On Windows, @PRODUCT@ Installer.exe installs the VST3 plug-ins the same way: see the Windows section near the end. The sections before it are for the Mac.
+
+Songs and presets move freely between the two: a song saved on a Mac opens on Windows with the same sound and settings, and the other way round.
 
 == System requirements
 - macOS @MIN_MACOS@ (@MIN_MACOS_NAME@) or later
@@ -48,6 +50,32 @@ Quit your music apps, then move these to the Trash (Finder will ask for your pas
 @END@
 To remove your saved presets as well, also move these to the Trash:
 @EACH_PLUGIN@    ~/Library/Windward Audio/@NAME@
+@END@
+
+== Windows
+:: System requirements
+- Windows @MIN_WINDOWS@, 64-bit (x64)
+- @DISK_SPACE_WINDOWS@ of disk space
+- A music app that loads VST3 plug-ins (REAPER, Ableton Live, Cubase, FL Studio, Studio One, Bitwig Studio, ...)
+:: Install
+1. Quit your music apps.
+2. Double-click @PRODUCT@ Installer.exe and follow the steps. Windows asks whether to allow it to make changes: click Yes.
+3. Open your music app, rescan plug-ins if it asks, and find @PRODUCT@ under Windward Audio.
+:: Where to find it
+@EACH_PLUGIN@- @NAME@ in REAPER: @REAPER_PATH@.
+@END@
+- Other music apps: rescan VST3 plug-ins if your app asks, then look for Windward Audio (or the plug-in's name) in the instrument or effect list.
+:: Presets
+The factory presets are built into the plug-ins. Presets you save are kept in:
+@EACH_PLUGIN@    %APPDATA%\Windward Audio\@NAME@\Presets
+@END@
+> Paste the path into the address bar of File Explorer. Preset files can be copied between this folder and the Mac's.
+:: Uninstall
+Open Settings > Apps > Installed apps (or Control Panel > Programs and Features), choose Windward Audio @PRODUCT@ and click Uninstall. It removes:
+@EACH_PLUGIN@    C:\Program Files\Common Files\VST3\@NAME@.vst3
+@END@
+To remove your saved presets as well, also delete:
+@EACH_PLUGIN@    %APPDATA%\Windward Audio\@NAME@
 @END@
 
 == Support

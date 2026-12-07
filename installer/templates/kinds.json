@@ -3,12 +3,14 @@
         "kind": "instrument",
         "garageband": "create a Software Instrument track, open Smart Controls (B) > Plug-ins > Instrument slot > AU Instruments > Windward Audio > @NAME@",
         "logic": "Instrument slot of a Software Instrument track > AU Instruments > Windward Audio > @NAME@",
-        "other": "in the instrument list, as AU or VST3"
+        "other": "in the instrument list, as AU or VST3",
+        "reaper": "Track > Insert virtual instrument on new track > VST3i: @NAME@ (Windward Audio)"
     },
     "effect": {
         "kind": "effect",
         "garageband": "on any track, open Smart Controls (B) > Plug-ins > an empty slot > Audio Units > Windward Audio > @NAME@",
         "logic": "any Audio FX slot > Audio Units > Windward Audio > @NAME@",
-        "other": "in the effect list, as AU or VST3"
+        "other": "in the effect list, as AU or VST3",
+        "reaper": "the FX button of any track > Add > VST3: @NAME@ (Windward Audio)"
     }
 }

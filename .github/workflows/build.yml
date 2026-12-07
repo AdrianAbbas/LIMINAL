@@ -90,6 +90,9 @@ jobs:
           /usr/bin/arch -x86_64 build/TapewornFXTests_artefacts/Release/TapewornFXTests --only smoke,parameters,latency
       - name: Universal binary and Info.plist gate (instrument and effect)
         run: bash scripts/ci-check-bundles.sh build/LIMINAL_artefacts/Release build/TapewornFX_artefacts/Release
+      # 2026-12-07: the VST3 class IDs, checked against the same file on macOS, Windows and Linux.
+      - name: VST3 class IDs (the same on every platform)
+        run: python3 scripts/ci-check-vst3-ids.py build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
       # Developer ID signing and notarisation (docs/RELEASING.md): only for pushes to main and manual
       # runs, never for pull requests or forks, and only when all seven secrets exist. Otherwise the
       # build is signed ad hoc as before (scripts/package-mac.sh) and VACANCY.pkg is built unsigned
@@ -280,11 +283,40 @@ jobs:
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJUCE_PATH="${{ runner.temp }}/juce"
+          -DLIMINAL_BUILD_HOST=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
           cmake --build build --parallel 4
           ccache --show-stats
+      # 2026-12-07 (Windows build): the reference for the cross-platform checks. VacancyHost loads the
+      # built VST3s as a host does, renders the test phrase (INIT and three factory presets) and saves
+      # each state; the Windows job does the same, then the crosscheck jobs compare and cross-load.
+      - name: VST3 class IDs (the same on every platform)
+        run: python3 scripts/ci-check-vst3-ids.py build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
+      - name: VST3 host render and saved states (reference for the Windows comparison)
+        run: |
+          set -o pipefail
+          mkdir -p build/crossplatform/linux
+          build/VacancyHost_artefacts/Release/VacancyHost render build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 build/crossplatform/linux/vacancy | tee build/crossplatform/linux/vacancy.txt
+          build/VacancyHost_artefacts/Release/VacancyHost render "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" build/crossplatform/linux/vacancy-fx | tee build/crossplatform/linux/vacancy-fx.txt
+          python3 scripts/ci-hash-inputs.py build/crossplatform/linux/inputs.sha256 build/samples build/captures
+          mkdir -p build/ci-plugins-linux
+          cp -R build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" build/VacancyHost_artefacts/Release/VacancyHost build/ci-plugins-linux/
+      - name: Upload the reference renders and states
+        uses: actions/upload-artifact@v4
+        with:
+          name: VACANCY-crossplatform-linux
+          path: build/crossplatform/linux/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the Linux VST3s and VacancyHost (for the cross-platform check only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VACANCY-ci-plugins-linux
+          path: build/ci-plugins-linux/
+          if-no-files-found: error
+          retention-days: 3
       # The full processor suite in parallel shards, then the CPU-measuring group alone.
       - name: Processor tests (full suite)
         run: bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs
@@ -328,11 +360,373 @@ jobs:
           name: VACANCY-linux-test-logs
           path: build/test-logs/
           if-no-files-found: warn
+  windows:
+    # 2026-12-07: the Windows build. VACANCY and VACANCY FX as VST3 (x64, MSVC, Release, static runtime),
+    # from the same sources and the same recordings as macOS: the same sound, presets and state. Tests,
+    # pluginval, the host render, the editor at every Windows scale, the Inno Setup installer and the
+    # customer download (docs/RELEASING.md, Windows). Signing with Azure Artifact Signing when allowed.
+    runs-on: windows-2025
+    timeout-minutes: 150
+    outputs:
+      customer: ${{ steps.customer.outputs.name }}
+      signed: ${{ steps.signing.outputs.enabled }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
+    steps:
+      # Files are built and compared byte for byte (fixtures, the woodwinds' licence): no CRLF conversion.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: MSVC developer environment (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The shared bash scripts call python3; setup-python on Windows provides python only.
+      - name: Toolchain, python3 and paths
+        run: |
+          mkdir -p "$HOME/bin"
+          printf '#!/usr/bin/env bash\nexec python "$@"\n' > "$HOME/bin/python3"
+          chmod +x "$HOME/bin/python3"
+          cygpath -w "$HOME/bin" >> "$GITHUB_PATH"
+          echo "WTEMP=$(cygpath -m "$RUNNER_TEMP")" >> "$GITHUB_ENV"
+          cmake --version | head -1
+          ninja --version
+          cl 2>&1 | head -1
+          python --version
+      - name: JUCE source cache
+        id: juce
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/juce
+          key: juce-windows-${{ env.JUCE_COMMIT }}
+      - name: Fetch JUCE 8.0.16
+        if: steps.juce.outputs.cache-hit != 'true'
+        run: bash scripts/ci-fetch-juce.sh "$WTEMP/juce" "$JUCE_COMMIT"
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: windows-x64
+          max-size: 2G
+      # The developer's recordings and effect captures (private AdrianAbbas/Samples, SAMPLES_TOKEN), as on
+      # macOS and Linux. Without the secret the instruments play their synthesised stand-ins (a warning says so).
+      - name: Fetch and prepare the recordings and the effect captures (private repository)
+        env:
+          SAMPLES_TOKEN: ${{ secrets.SAMPLES_TOKEN }}
+        run: bash scripts/ci-fetch-samples.sh "$WTEMP/samples-src" build/samples build/captures
+      - name: Woodwind samples cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vsco-woodwinds
+          key: vsco2ce-1.1.0-28092772-woodwinds-windows-v1
+      - name: Fetch and prepare the CC0 woodwind samples (official source, licence checked, cached)
+        run: bash scripts/ci-fetch-woodwinds.sh "$WTEMP/vsco-woodwinds" build/samples
+      - name: Configure (x64, MSVC, Release, static runtime)
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          -DJUCE_PATH="$WTEMP/juce" -DLIMINAL_BUILD_HOST=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: |
+          cmake --build build --parallel 4
+          ccache --show-stats
+      - name: Windows bundle gate (x64, static runtime, version resource)
+        run: bash scripts/ci-windows-check-binaries.sh build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
+      - name: VST3 class IDs (identical to the macOS and Linux VST3s)
+        run: python3 scripts/ci-check-vst3-ids.py build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
+      # The same suites as Linux. Groups that time themselves can miss on a shared runner: one re-run.
+      - name: Processor tests (full suite)
+        run: |
+          if ! bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs; then
+            echo "::warning title=Processor tests::a group failed; re-running the suite once (timing on a shared runner)"
+            bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs-retry
+          fi
+      - name: VACANCY FX processor tests (full suite)
+        run: |
+          set -o pipefail
+          if ! build/TapewornFXTests_artefacts/Release/TapewornFXTests --snapshot build/test-logs/fx-editor.png > build/test-logs/fx-tests.txt 2>&1; then
+            grep -E '^FAIL|^MISS|passed, ' build/test-logs/fx-tests.txt || tail -30 build/test-logs/fx-tests.txt
+            echo "::warning title=VACANCY FX tests::a group failed; re-running once (timing on a shared runner)"
+            build/TapewornFXTests_artefacts/Release/TapewornFXTests --snapshot build/test-logs/fx-editor.png | tee build/test-logs/fx-tests-retry.txt
+          else
+            grep -E '^FAIL|^MISS|\[metric\]|passed, ' build/test-logs/fx-tests.txt
+          fi
+      - name: VST3 host render and saved states (compared with Linux in the crosscheck jobs)
+        run: |
+          set -o pipefail
+          mkdir -p build/crossplatform/windows build/ci-logs
+          build/VacancyHost_artefacts/Release/VacancyHost render build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 build/crossplatform/windows/vacancy | tee build/crossplatform/windows/vacancy.txt
+          build/VacancyHost_artefacts/Release/VacancyHost render "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" build/crossplatform/windows/vacancy-fx | tee build/crossplatform/windows/vacancy-fx.txt
+          python3 scripts/ci-hash-inputs.py build/crossplatform/windows/inputs.sha256 build/samples build/captures
+      - name: Editor at 100, 125, 150 and 200 percent (Windows display scaling, through the VST3 view)
+        run: |
+          set -o pipefail
+          build/VacancyHost_artefacts/Release/VacancyHost editor build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 build/ci-logs/editor-vacancy 1,1.25,1.5,2 | tee build/ci-logs/editor-vacancy.txt
+          build/VacancyHost_artefacts/Release/VacancyHost editor "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" build/ci-logs/editor-vacancy-fx 1,1.25,1.5,2 | tee build/ci-logs/editor-vacancy-fx.txt
+      # Azure Artifact Signing (docs/RELEASING.md, Windows): only for pushes to main and manual runs, never
+      # for pull requests or forks, and only when all six secrets exist. Otherwise the build is unsigned and
+      # a notice says so. Secrets reach only the steps that need them and are never printed.
+      - name: Decide whether this run signs (Azure Artifact Signing)
+        id: signing
+        env:
+          ELIGIBLE: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && !github.event.repository.fork }}
+          HAVE_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          HAVE_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAVE_AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+          HAVE_AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT != '' }}
+          HAVE_AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT != '' }}
+          HAVE_AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE != '' }}
+        run: |
+          missing=""
+          for name in AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_SIGNING_ENDPOINT AZURE_SIGNING_ACCOUNT AZURE_CERT_PROFILE; do
+            have="HAVE_$name"
+            [[ "${!have}" == true ]] || missing="$missing $name"
+          done
+          if [[ "$ELIGIBLE" != true ]]; then
+            echo "::notice title=Unsigned Windows build::Azure Artifact Signing runs only for pushes to main and manual runs ($GITHUB_EVENT_NAME on $GITHUB_REF): the VST3s and the installer of this build are unsigned."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$missing" ]]; then
+            echo "::notice title=Unsigned Windows build::Azure Artifact Signing skipped, these secrets are missing:$missing. The VST3s and the installer of this build are unsigned (Windows SmartScreen warns about an unsigned installer). See docs/RELEASING.md."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Azure Artifact Signing enabled."
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      # The plug-in binaries are signed before packaging. They are copied under a .dll name for the signing
+      # tool (a VST3 binary is a DLL), signed, verified and copied back into their bundles.
+      - name: Stage the VST3 binaries for signing
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          mkdir -p build/win-sign
+          cp build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3/Contents/x86_64-win/VACANCY.vst3 build/win-sign/VACANCY.dll
+          cp "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3/Contents/x86_64-win/VACANCY FX.vst3" "build/win-sign/VACANCY FX.dll"
+      - name: Sign the VST3 binaries (Azure Artifact Signing, SHA-256, timestamped)
+        if: steps.signing.outputs.enabled == 'true'
+        uses: azure/artifact-signing-action@v1
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\build\win-sign
+          files-folder-filter: dll
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Windward Audio
+          exclude-environment-credential: false
+          exclude-azure-cli-credential: true
+      - name: Verify the signed VST3 binaries and put them back into their bundles
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          for f in build/win-sign/*.dll; do
+            MSYS_NO_PATHCONV=1 signtool verify /pa /v "$(cygpath -w "$f")" > "$f.verify.txt" 2>&1 || { cat "$f.verify.txt"; echo "::error title=Signing::$(basename "$f") is not validly signed"; exit 1; }
+            grep -E 'Issued to|Signing Certificate Chain|timestamp' "$f.verify.txt" | head -4 || true
+          done
+          cp build/win-sign/VACANCY.dll build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3/Contents/x86_64-win/VACANCY.vst3
+          cp "build/win-sign/VACANCY FX.dll" "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3/Contents/x86_64-win/VACANCY FX.vst3"
+          for b in build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3/Contents/x86_64-win/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3/Contents/x86_64-win/VACANCY FX.vst3"; do
+            MSYS_NO_PATHCONV=1 signtool verify /pa "$(cygpath -w "$b")" > /dev/null || { echo "::error title=Signing::$b lost its signature"; exit 1; }
+          done
+          echo "Both VST3 binaries signed, timestamped and verified."
+      # Inno Setup signs the uninstaller it embeds and the installer it writes (scripts/windows/sign-file.ps1,
+      # the ArtifactSigning module the action above installed, same account and profile).
+      - name: Build the installer (Inno Setup, VACANCY Installer.exe)
+        env:
+          AZURE_TENANT_ID: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_CLIENT_SECRET || '' }}
+          AZURE_SIGNING_ENDPOINT: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_SIGNING_ENDPOINT || '' }}
+          AZURE_SIGNING_ACCOUNT: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_SIGNING_ACCOUNT || '' }}
+          AZURE_CERT_PROFILE: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_CERT_PROFILE || '' }}
+        run: >
+          bash scripts/build-installer-windows.sh ${{ steps.signing.outputs.enabled == 'true' && '--sign' || '' }}
+          build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" dist-windows
+      - name: Verify the installer signature
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          MSYS_NO_PATHCONV=1 signtool verify /pa /v "$(cygpath -w "dist-windows/VACANCY Installer.exe")" > build/ci-logs/installer-signature.txt 2>&1 || { cat build/ci-logs/installer-signature.txt; echo "::error title=Signing::VACANCY Installer.exe is not validly signed"; exit 1; }
+          grep -E 'Issued to|timestamp' build/ci-logs/installer-signature.txt | head -3 || true
+      - name: Install with the installer (silent), as a customer would
+        run: bash scripts/ci-windows-install-test.sh install "dist-windows/VACANCY Installer.exe" build/ci-logs/install ${{ steps.signing.outputs.enabled == 'true' && '--signed' || '' }}
+      - name: Download pluginval
+        run: |
+          curl -fsSL --retry 4 -o "$WTEMP/pluginval.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+          mkdir -p "$WTEMP/pluginval"
+          unzip -q -o "$WTEMP/pluginval.zip" -d "$WTEMP/pluginval"
+          ls "$WTEMP/pluginval"
+      - name: pluginval at strictness 8 on the installed VACANCY and VACANCY FX
+        run: |
+          mkdir -p build/ci-logs/pluginval
+          status=0
+          for p in "VACANCY" "VACANCY FX"; do
+            if MSYS_NO_PATHCONV=1 "$WTEMP/pluginval/pluginval.exe" --strictness-level 8 --validate-in-process --timeout-ms 900000 \
+                 --output-dir "$(cygpath -w build/ci-logs/pluginval)" --validate "C:\\Program Files\\Common Files\\VST3\\$p.vst3" > "build/ci-logs/pluginval/$p.txt" 2>&1; then
+              echo "pluginval (strictness 8): $p passed"
+            else
+              status=1
+              tail -40 "build/ci-logs/pluginval/$p.txt"
+              echo "::error title=pluginval::$p failed at strictness 8 (log above, full log in the diagnostics artifact)"
+            fi
+            grep -E '^Starting test|SUCCESS|FAILED|!!!' "build/ci-logs/pluginval/$p.txt" | tail -40 || true
+          done
+          exit $status
+      - name: Uninstall (silent) through the Apps entry
+        run: bash scripts/ci-windows-install-test.sh uninstall build/ci-logs/install
+      # Customer download (docs/INSTALLER_STANDARD.md): VACANCY-<version>-Windows with only
+      # "VACANCY Installer.exe" and "VACANCY - Read Me.pdf". The developer artifact stays separate.
+      - name: Stage the customer download (VACANCY Installer.exe and the Read Me)
+        id: customer
+        run: |
+          name="VACANCY-$(python3 -c 'import json; print(json.load(open("installer/product.json"))["version"])' | tr -d '\r')-Windows"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          mkdir -p "dist-windows/$name"
+          cp "dist-windows/VACANCY Installer.exe" "dist-windows/VACANCY - Read Me.pdf" "dist-windows/$name/"
+          ls -la "dist-windows/$name"
+          if [[ "${{ steps.signing.outputs.enabled }}" != true ]]; then
+            echo "::notice title=Unsigned customer download::$name holds an unsigned installer (no Azure Artifact Signing in this run): fine for testing, not for customers (SmartScreen warns)."
+          fi
+      - name: Upload the customer download
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.customer.outputs.name }}
+          path: dist-windows/${{ steps.customer.outputs.name }}/
+          if-no-files-found: error
+      - name: Stage the developer package (the two VST3 bundles, for testing only)
+        run: |
+          mkdir -p dist-windows/dev
+          cp -R build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" dist-windows/dev/
+      - name: Upload the developer package (VST3 bundles, for testing only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VACANCY-dev-Windows
+          path: dist-windows/dev/
+          if-no-files-found: error
+      - name: Upload the renders and states for the crosscheck jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: VACANCY-crossplatform-windows
+          path: build/crossplatform/windows/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload VacancyHost (for the cross-platform check only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VACANCY-ci-host-windows
+          path: build/VacancyHost_artefacts/Release/VacancyHost.exe
+          if-no-files-found: error
+          retention-days: 3
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VACANCY-windows-diagnostics
+          path: |
+            build/ci-logs/
+            build/test-logs/
+            build/test-logs-retry/
+            build/win-installer/*.iss
+            build/win-installer/*.txt
+          if-no-files-found: warn
+  # 2026-12-07: a project saved on one platform opens on the other. Each platform loads the states the
+  # other saved (the blob a host stores in a project) into its own build, checks the parameters and
+  # renders: the render must match the saving platform's own render of that state, and the Windows
+  # renders must match the Linux renders (null test; float noise and numerical drift are reported, not failed).
+  crosscheck-windows:
+    needs: [linux, windows]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: VACANCY-dev-Windows
+          path: x/plugins
+      - uses: actions/download-artifact@v4
+        with:
+          name: VACANCY-ci-host-windows
+          path: x/host
+      - uses: actions/download-artifact@v4
+        with:
+          name: VACANCY-crossplatform-linux
+          path: x/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: VACANCY-crossplatform-windows
+          path: x/windows
+      - name: Null test of the Windows renders against the Linux renders (same commit, same test phrase)
+        run: |
+          python -m pip install --quiet numpy
+          status=0
+          for p in vacancy vacancy-fx; do
+            python scripts/ci-compare-renders.py --label "$p, Windows render vs Linux render" --inputs x/linux/inputs.sha256 x/windows/inputs.sha256 "x/linux/$p" "x/windows/$p" || status=1
+          done
+          exit $status
+      - name: State round trip (states saved on Linux, loaded and rendered on Windows)
+        run: |
+          set -o pipefail
+          python -m pip install --quiet numpy
+          status=0
+          x/host/VacancyHost.exe load x/plugins/VACANCY.vst3 x/linux/vacancy x/loaded/vacancy | tee x/loaded-vacancy.txt || status=1
+          x/host/VacancyHost.exe load "x/plugins/VACANCY FX.vst3" x/linux/vacancy-fx x/loaded/vacancy-fx | tee x/loaded-vacancy-fx.txt || status=1
+          for p in vacancy vacancy-fx; do
+            python scripts/ci-compare-renders.py --label "$p, Linux states loaded on Windows vs Linux render" "x/linux/$p" "x/loaded/$p" || status=1
+          done
+          exit $status
+  crosscheck-linux:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: VACANCY-ci-plugins-linux
+          path: x/plugins
+      - uses: actions/download-artifact@v4
+        with:
+          name: VACANCY-crossplatform-windows
+          path: x/windows
+      - name: State round trip (states saved on Windows, loaded and rendered on Linux)
+        run: |
+          set -o pipefail
+          python3 -m pip install --quiet numpy
+          chmod +x x/plugins/VacancyHost
+          status=0
+          x/plugins/VacancyHost load x/plugins/VACANCY.vst3 x/windows/vacancy x/loaded/vacancy | tee x/loaded-vacancy.txt || status=1
+          x/plugins/VacancyHost load "x/plugins/VACANCY FX.vst3" x/windows/vacancy-fx x/loaded/vacancy-fx | tee x/loaded-vacancy-fx.txt || status=1
+          for p in vacancy vacancy-fx; do
+            python3 scripts/ci-compare-renders.py --label "$p, Windows states loaded on Linux vs Windows render" "x/windows/$p" "x/loaded/$p" || status=1
+          done
+          exit $status
   release:
     # Tagged commits (v*) publish the customer package as a GitHub Release: VACANCY-<version>-macOS.zip
     # with only "VACANCY Installer.pkg" and "VACANCY - Read Me.pdf". It needs a signed run on the tag (docs/RELEASING.md).
+    # 2026-12-07: with VACANCY-<version>-Windows.zip ("VACANCY Installer.exe" and the same Read Me) when the
+    # Windows job signed its installer in the same run.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [macos, linux]
+    needs: [macos, linux, windows, crosscheck-windows, crosscheck-linux]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -342,14 +736,28 @@ jobs:
         with:
           name: ${{ needs.macos.outputs.customer }}
           path: ${{ needs.macos.outputs.customer }}
+      - uses: actions/download-artifact@v4
+        if: needs.windows.outputs.signed == 'true'
+        with:
+          name: ${{ needs.windows.outputs.customer }}
+          path: ${{ needs.windows.outputs.customer }}
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           CUSTOMER: ${{ needs.macos.outputs.customer }}
+          WINDOWS_CUSTOMER: ${{ needs.windows.outputs.customer }}
+          WINDOWS_SIGNED: ${{ needs.windows.outputs.signed }}
         run: |
           if [[ ! -f "$CUSTOMER/VACANCY Installer.pkg" ]]; then
             echo "::error::no signed VACANCY Installer.pkg in this run (ad-hoc build), so there is no customer package to release"
             exit 1
           fi
           (cd "$CUSTOMER" && zip -X "../$CUSTOMER.zip" "VACANCY Installer.pkg" "VACANCY - Read Me.pdf")
-          gh release create "$GITHUB_REF_NAME" "$CUSTOMER.zip" --repo "$GITHUB_REPOSITORY" --title "VACANCY $GITHUB_REF_NAME" --generate-notes
+          files=("$CUSTOMER.zip")
+          if [[ "$WINDOWS_SIGNED" == true && -f "$WINDOWS_CUSTOMER/VACANCY Installer.exe" ]]; then
+            (cd "$WINDOWS_CUSTOMER" && zip -X "../$WINDOWS_CUSTOMER.zip" "VACANCY Installer.exe" "VACANCY - Read Me.pdf")
+            files+=("$WINDOWS_CUSTOMER.zip")
+          else
+            echo "::warning::the Windows installer of this run is not signed, so the release has no Windows download"
+          fi
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "VACANCY $GITHUB_REF_NAME" --generate-notes
