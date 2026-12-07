@@ -59,12 +59,12 @@ uninstall)
     echo "Uninstalling with $un"
     # Started as Windows starts it (Start-Process, waited for). Exit 1 is Inno Setup's "failed to
     # initialise": the variants below are tried in turn and every exit code is reported.
-    ulog="$(cygpath -w "$logs/uninstall.log")"
+    ulog="$(cygpath -wa "$logs/uninstall.log")"   # absolute: the uninstaller runs from a temporary copy
     run_uninstaller() {   # arguments as one PowerShell list, e.g. "'/VERYSILENT','/NORESTART'"
         pwsh -NoProfile -Command "\$p = Start-Process -FilePath '$un' -ArgumentList $1 -Wait -PassThru; \$p.ExitCode" | tr -d '\r' | tail -1
     }
     gone() { [[ ! -e "$vst3/${plugins[0]}.vst3" && -z "$(uninstall_entry)" ]]; }
-    for args in "'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=\"$ulog\"'" \
+    for args in "'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=$ulog'" \
                 "'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'" \
                 "'/SILENT','/SUPPRESSMSGBOXES','/NORESTART'"; do
         code="$(run_uninstaller "$args")"

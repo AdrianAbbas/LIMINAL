@@ -14,6 +14,8 @@ VACANCY and VACANCY FX for Windows, matching the macOS release 1.0.0 in sound, f
 - Presets you save are kept in `%APPDATA%\Windward Audio\VACANCY` and `...\VACANCY FX`, the same files as
   on macOS.
 - The interface uses Segoe UI on Windows and follows Windows display scaling (100 to 200 %).
+- On/off controls come back exactly as saved when a host restores a project, even if the host left an
+  in-between value on them.
 
 The macOS build is unchanged.
 

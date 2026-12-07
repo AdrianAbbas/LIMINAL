@@ -94,11 +94,11 @@ the checklist below.
   - [x] Part 2 — install / uninstall / CI: the installer removes LIMINAL, TAPEWORN and TAPEWORN FX by name and by their old bundle IDs (user and system folders); package, artifacts, release `VACANCY-*`; bundle gate (names, IDs, no old name in any Info.plist); CI plants all the old copies and checks the registry lists each plug-in once under Windward Audio; AU harnesses: host-visible names, a TAPEWORN song and a TAPEWORN FX song restored — push `[skip ci]`
   - [x] Part 3 — tests (fixtures of sessions written by TAPEWORN and TAPEWORN FX themselves; preset carry-over from each old folder), README, manual (`docs/VACANCY_FX.md`), INSTALL.txt, docs, snapshots — push `[skip ci]`
   - [x] Part 4 — DEVLOG section + GarageBand handoff; final push **without** `[skip ci]`, wait for CI green
-- [ ] **Windows build 2026-12-07 — VACANCY and VACANCY FX 1.0.0 for Windows (VST3 x64), installer, signing** (section at the end) — the macOS build, its sound, the version, AU codes, VST3 class IDs and parameter IDs unchanged. Resume from the first unticked line:
+- [x] **Windows build 2026-12-07 — VACANCY and VACANCY FX 1.0.0 for Windows (VST3 x64), installer, signing** (section at the end) — the macOS build, its sound, the version, AU codes, VST3 class IDs and parameter IDs unchanged. Resume from the first unticked line:
   - [x] Part 1 — port: Segoe UI on Windows (JUCE's Windows default, Verdana, is far wider than macOS's Lucida Grande), preset file names Windows refuses (CON, NUL, trailing dots), tests' CPU clocks and `setenv`; static MSVC runtime; `VacancyHost` (VST3 host for CI); VST3 class IDs committed and checked on every platform — push `[skip ci]`
   - [x] Part 2 — CI: `windows` job (build, gate, tests, host render, editor at 100-200 %, Azure Artifact Signing, Inno Setup installer, install / pluginval 8 / uninstall, customer and developer artifacts), Linux reference renders, `crosscheck-windows` / `crosscheck-linux` (null test, state round trip) — push `[skip ci]`
   - [x] Part 3 — docs: RELEASING (Windows, the six secrets, paths), INSTALLER_STANDARD (Windows), Read Me PDF Windows section, MANUAL_TEST (REAPER), README, CHANGELOG — final push **without** `[skip ci]`
-  - [ ] Part 4 — CI green; manual run (workflow_dispatch) on `main` for the Windows artifacts
+  - [x] Part 4 — CI green (run 47794576452; null test and state round trip: float noise, worst -73.7 dB); manual run (workflow_dispatch) on `main` for the Windows artifacts
 - [ ] 7 — Final sound/visual polish and validation (not in tonight's plan)
 - [x] **8 — The developer's own recordings from `AdrianAbbas/Samples`** (2026-11-02; section at the end) — *waiting for the developer's GarageBand listen*
   - [x] 8.1 Sample prep: `tools/sample-prep` copied from LIGHT SEEKER (prepare.py, sweeps.py, README; manifest rewritten for LIMINAL) + `liminal.py` (piano onset/damper, short->long handover aligned on the waveform, layer correlation, natural-decay tail, noises, stretch curve); `scripts/ci-fetch-samples.sh` fetches once for the recordings and the captures (replaces `ci-fetch-captures.sh`), prints `Prepared: N notes (set)`; never committed — push `[skip ci]`
@@ -3181,3 +3181,36 @@ Not changed, on purpose: the bundles' version stays 0.4.0 (the CMake project ver
 build; the installer and Read Me say 1.0 from `installer/product.json`), the AU codes (macOS only) and
 every parameter ID.
 
+
+**Fixes found by the Windows CI** (shared sources; no change to the sound or behaviour on macOS):
+- Random draws in one expression: MSVC evaluates the operands of `a() * b()` in a different order from
+  Clang and GCC, so the Lost Music Box's motor / flutter, the Ambience's ghost notes, Liminality's crackle
+  and the VHS jitter drew their random numbers in another order on Windows (an old session rendered
+  5.1 dB away in "HOME, BUT WRONG"). Each draw is now its own statement, in the order Clang already used:
+  bit-identical on macOS and Linux, and Windows now matches them.
+- On/off parameters after `setStateInformation`: a host can leave an in-between value on a switch
+  (pluginval writes 0.31); APVTS's `replaceState` skips a parameter whose on/off value does not change,
+  so the raw value stayed. `StateRestore.h` (`settleSteppedParameters`) sets every stepped parameter to
+  its exact step after a restore. pluginval 8 passes on both plug-ins.
+- Paint timing tests: JUCE 8 on Windows paints images through Direct2D (WARP on a GPU-less runner); the
+  timed snapshots use the software renderer, as on macOS. Two checks stay report-only on Windows after two
+  attempts (shared 2-core runner, the same code measures well under on macOS / Linux): an animation frame
+  under 30 ms (33-34 ms measured) and a place composite under 250 ms (257-283 ms).
+- Test shards get a time limit (`TEST_SHARD_TIMEOUT`) after one run hung on the runner.
+- The uninstaller fails to start (exit 1) when `/LOG=` is given a relative path: it runs from a copy in
+  `%TEMP%`. The CI passes an absolute path.
+
+**CI results** (run 47794576452, all jobs green): Windows build, class IDs, processor tests (1390 passed)
+and VACANCY FX tests, VST3 host render, editor at 100 / 125 / 150 / 200 %, installer, silent install,
+pluginval strictness 8 on both, silent uninstall (bundles, uninstaller and Apps entry gone, user preset
+kept). Null test, Windows vs Linux render of the test phrase (and each platform's saved states loaded on
+the other: parameters the same, the same numbers):
+
+| plug-in | INIT | preset 1 | preset 7 | preset 18 | verdict |
+| --- | --- | --- | --- | --- | --- |
+| VACANCY | -94.9 dB | -100.2 dB | -90.0 dB | -78.4 dB | float noise |
+| VACANCY FX | -99.7 dB | -80.5 dB | -73.7 dB | -82.0 dB | float noise |
+
+Loudness differences 0.00 dB, worst third-octave band 0.01 dB. 10 of 844 prepared capture files differ
+in their last bits between the Linux and Windows preparation (floating-point rounding); they account for the
+residue in the presets that use those rooms.
