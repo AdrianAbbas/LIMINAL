@@ -444,12 +444,16 @@ jobs:
         run: python3 scripts/ci-check-vst3-ids.py build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
       # The same suites as Linux. Groups that time themselves can miss on a shared runner: one re-run.
       - name: Processor tests (full suite)
+        timeout-minutes: 75
+        env:
+          TEST_SHARD_TIMEOUT: "1500"   # a shard that hangs is stopped and reported, not left to the job timeout
         run: |
           if ! bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs; then
             echo "::warning title=Processor tests::a group failed; re-running the suite once (timing on a shared runner)"
             bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs-retry
           fi
       - name: VACANCY FX processor tests (full suite)
+        timeout-minutes: 45
         run: |
           set -o pipefail
           if ! build/TapewornFXTests_artefacts/Release/TapewornFXTests --snapshot build/test-logs/fx-editor.png > build/test-logs/fx-tests.txt 2>&1; then
