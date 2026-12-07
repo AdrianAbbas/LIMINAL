@@ -425,10 +425,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/vsco-woodwinds
           key: vsco2ce-1.1.0-28092772-woodwinds-windows-v1
-      # (Git Bash must not rewrite the sparse-checkout patterns, /LICENSE and the folders, as Windows paths.)
       - name: Fetch and prepare the CC0 woodwind samples (official source, licence checked, cached)
-        env:
-          MSYS_NO_PATHCONV: "1"
         run: bash scripts/ci-fetch-woodwinds.sh "$WTEMP/vsco-woodwinds" build/samples
       - name: Configure (x64, MSVC, Release, static runtime)
         run: >

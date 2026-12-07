@@ -8,6 +8,7 @@
 # is prepared and the step fails. Nothing fetched or prepared here is committed. Without network access
 # the build goes on WITHOUT the woodwinds (their synthesised stand-ins play) and says so as a warning.
 # Run after scripts/ci-fetch-samples.sh (which empties <samples out> first).
+# (MSYS_NO_PATHCONV: Git Bash on Windows would otherwise rewrite the patterns, /LICENSE ..., as paths.)
 # Usage: scripts/ci-fetch-woodwinds.sh <cache dir> <samples out>
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,7 +31,7 @@ else
     fetched=0
     for attempt in 1 2 3; do
         if git clone -q --depth 1 --branch "$tag" --filter=blob:none --no-checkout "$url" "$cache" \
-           && git -C "$cache" sparse-checkout set --no-cone /LICENSE /Readme.txt "${folders[@]/#//}" \
+           && MSYS_NO_PATHCONV=1 git -C "$cache" sparse-checkout set --no-cone /LICENSE /Readme.txt "${folders[@]/#//}" \
            && git -C "$cache" checkout -q "$tag"; then
             fetched=1
             break
