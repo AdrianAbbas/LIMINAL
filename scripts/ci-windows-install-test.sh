@@ -57,7 +57,10 @@ uninstall)
     un="$(cut -d'|' -f3 <<< "$entries" | tr -d '"')"
     [[ -n "$un" ]] || { echo "::error title=Uninstall::no Apps entry to uninstall from"; exit 1; }
     echo "Uninstalling with $un"
-    MSYS_NO_PATHCONV=1 "$(cygpath -u "$un")" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$(cygpath -w "$logs/uninstall.log")"
+    code=0
+    MSYS_NO_PATHCONV=1 "$(cygpath -u "$un")" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG=$(cygpath -w "$logs/uninstall.log")" || code=$?
+    # (The checks below decide; an exit code is reported with the uninstaller's log.)
+    [[ $code == 0 ]] || echo "The uninstaller returned $code"
     # The uninstaller hands over to a copy of itself and returns at once: wait for it.
     for _ in $(seq 1 90); do
         left=0
@@ -72,7 +75,10 @@ uninstall)
     [[ -e "$(cygpath -u "$un")" ]] && { echo "::error title=Uninstall::the uninstaller is still there"; status=1; }
     if [[ -f "$keep" ]]; then echo "The user's own preset is kept: $keep"; rm -f "$keep"
     else echo "::error title=Uninstall::the uninstaller removed a preset the user saved"; status=1; fi
-    [[ $status == 0 ]] && echo "Uninstalled: both bundles, the uninstaller and the Apps entry are gone; user presets kept"
+    if [[ $status == 0 ]]; then echo "Uninstalled: both bundles, the uninstaller and the Apps entry are gone; user presets kept"
+    else
+        for f in "$logs"/uninstall*.log; do [[ -f "$f" ]] && { echo "--- $f"; tail -40 "$f" | tr -d '\r'; }; done
+    fi
     ;;
 *) echo "usage: $0 install <installer.exe> <log dir> [--signed] | uninstall <log dir>"; exit 2 ;;
 esac
