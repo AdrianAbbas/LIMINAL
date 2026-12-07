@@ -369,7 +369,11 @@ bool Tape::advance(double dt, float amount, float wrong, double fps, bool calm) 
     ++frames;
     grainFrame = (grainFrame + 1 + random.nextInt(3)) % 4;
     grainOffset = { random.nextInt(256), random.nextInt(256) };
-    jitter = !calm && random.nextFloat() < 0.02f + 0.05f * amount + 0.08f * wrong ? (random.nextBool() ? 1.0f : -1.0f) * (random.nextFloat() < wrong ? 2.0f : 1.0f) : 0.0f;
+    jitter = 0.0f;
+    if (!calm && random.nextFloat() < 0.02f + 0.05f * amount + 0.08f * wrong) {   // (sign, then size: written out for MSVC, 2026-12-07)
+        const float sign = random.nextBool() ? 1.0f : -1.0f;
+        jitter = sign * (random.nextFloat() < wrong ? 2.0f : 1.0f);
+    }
     wobbleCount = calm ? 0 : random.nextFloat() < 0.25f + 0.35f * amount ? 1 + random.nextInt(amount > 0.9f ? 3 : 2) : 0;
     for (int i = 0; i < wobbleCount; ++i)
         wobble[std::size_t(i)] = { random.nextFloat(), (1.5f + 4.0f * random.nextFloat()) / 564.0f, (random.nextBool() ? 1.0f : -1.0f) * (0.8f + 1.8f * random.nextFloat() * amount) };

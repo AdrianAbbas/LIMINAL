@@ -1175,7 +1175,13 @@ void testEditor(Suite& s, const juce::String& snapshot) {
     for (int i = 0; i < 40; ++i) view.animate();
     s.check(view.shownPlace() == 9, "the scene follows the room", std::to_string(view.shownPlace()));
     // the frames: real ticks with painting into an image (double-buffered: the scene is a cached picture)
+    // (On Windows a software image, as the check says: JUCE 8's default image there is a Direct2D one, which
+    // a CI runner without a graphics card draws through WARP; Windows build, 2026-12-07.)
+#if JUCE_WINDOWS
+    juce::Image frame(juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true, juce::SoftwareImageType());
+#else
     juce::Image frame(juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true);
+#endif
     double worst = 0, total = 0;
     int frames = 0;
     for (int i = 0; i < 60; ++i) {

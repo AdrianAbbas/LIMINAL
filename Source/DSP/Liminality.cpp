@@ -546,7 +546,11 @@ void Liminality::process(float* left, float* right, int n) {
                 yl += (hissZ1 - hissH1) * hissLevel * gate;
                 yr += (hissZ2 - hissH2) * hissLevel * gate;
                 if (crackleRate > 0.0f && noise.uniform() < crackleRate / float(sr))
-                    crackle = crackleLevel * (0.3f + noise.uniform()) * (noise.uniform() < 0.5f ? -1.0f : 1.0f);
+                {   // size, then sign: the order Clang and GCC use, written out so MSVC agrees (2026-12-07)
+                    const float size = 0.3f + noise.uniform();
+                    const float sign = noise.uniform() < 0.5f ? -1.0f : 1.0f;
+                    crackle = crackleLevel * size * sign;
+                }
             }
             if (std::abs(crackle) > 1.0e-7f) {
                 const float c = crackle - crackleZ;   // a tiny tick, its low end removed

@@ -203,6 +203,18 @@ struct BypassRecordings {   // the stand-ins (synthesis), as a build without the
     ~BypassRecordings() { samples::Bank::bypassForTests(std::getenv("LIMINAL_NO_RECORDINGS") != nullptr); }
 };
 
+// A snapshot for the paint-time checks "(software renderer)". On macOS and Linux this is
+// createComponentSnapshot, as before. On Windows JUCE 8's default image is a Direct2D one, which a CI
+// runner without a graphics card draws through WARP and reads back: that times the virtual machine,
+// not the editor. There the component paints into a software image instead (Windows build, 2026-12-07).
+inline juce::Image timedSnapshot(juce::Component& c, juce::Rectangle<int> area, float scale) {
+#if JUCE_WINDOWS
+    return c.createComponentSnapshot(area, true, scale, juce::SoftwareImageType());
+#else
+    return c.createComponentSnapshot(area, true, scale);
+#endif
+}
+
 #include "InstrumentTests.h"
 #include "EnvironmentTests.h"
 #include "EffectsTests.h"
@@ -865,11 +877,11 @@ void testEditor(Suite& s, const juce::String& snapshot) {
                     midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8) 100), 0);
                     p.processBlock(buffer, midi);
                     view.animate();
-                    (void) editor->createComponentSnapshot(editor->getLocalBounds(), true, 2.0f);   // the scene for the new Character is drawn once, not per frame
+                    (void) timedSnapshot(*editor, editor->getLocalBounds(), 2.0f);   // the scene for the new Character is drawn once, not per frame
                     const auto t0 = std::chrono::steady_clock::now();
                     for (int k = 0; k < 10; ++k) {
                         view.animate();
-                        (void) editor->createComponentSnapshot({ 300, 150, 360, 260 }, true, 2.0f);
+                        (void) timedSnapshot(*editor, { 300, 150, 360, 260 }, 2.0f);
                     }
                     const double frame = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 10.0;
                     s.metric("animated light frame (360 x 260 region, 2x, software)", frame, " ms");

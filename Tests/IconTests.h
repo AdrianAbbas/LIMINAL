@@ -140,7 +140,7 @@ void testIcons(Suite& s) {
     {
         drawer.showPicker(true);
         const auto t0 = std::chrono::steady_clock::now();
-        for (int k = 0; k < 10; ++k) (void) picker.createComponentSnapshot(picker.getLocalBounds(), true, 2.0f);
+        for (int k = 0; k < 10; ++k) (void) timedSnapshot(picker, picker.getLocalBounds(), 2.0f);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 10.0;
         s.metric("instrument picker paint (2x, software)", ms, " ms");
         s.check(ms < 25.0, "the picker paints in under 25 ms at 2x (software renderer)", num(ms, 1) + " ms");

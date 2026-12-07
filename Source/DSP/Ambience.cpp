@@ -516,7 +516,8 @@ Ambience::Event* Ambience::spawn(Kind kind, float level, int delay, float pitch)
     }
     case Kind::ghostNote: {   // a reflection of a note nobody played: only in the room
         constexpr float notes[] { 392.0f, 440.0f, 523.25f, 587.33f, 659.26f, 783.99f };
-        const float f = notes[int(random() * 6.0f) % 6] * (1.0f + 0.006f * bipolar());
+        const int which = int(random() * 6.0f) % 6;   // (drawn before the detune, as Clang and GCC order it; MSVC too, 2026-12-07)
+        const float f = notes[which] * (1.0f + 0.006f * bipolar());
         e.amp = 0.010f * level;
         mode(0, f, e.amp, 2.4f);
         mode(1, f * 2.001f, e.amp * 0.3f, 1.4f);

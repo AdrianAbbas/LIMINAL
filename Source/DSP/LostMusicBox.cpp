@@ -106,8 +106,11 @@ void LostMusicBox::render(float* left, float* right, int n) {
     while (done < n) {
         if (clock == 0) {
             const float tick = float(controlPeriod / sr);
-            // The spring motor: a slow uneven wander and a faster, smaller flutter.
-            const float c = wander() * st.drift * (18.0f * motor.tick(rng, 0.18f, tick) + 4.0f * flutter.tick(rng, 2.5f, tick));
+            // The spring motor: a slow uneven wander and a faster, smaller flutter. (Both draw on the one
+            // generator: motor first, as Clang and GCC order them, now written out so MSVC agrees, 2026-12-07.)
+            const float slow = motor.tick(rng, 0.18f, tick);
+            const float fast = flutter.tick(rng, 2.5f, tick);
+            const float c = wander() * st.drift * (18.0f * slow + 4.0f * fast);
             motorRatio = cents(c);
             bool any = false;
             for (auto& v : pool.voices)
