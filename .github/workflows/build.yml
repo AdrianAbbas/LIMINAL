@@ -376,6 +376,9 @@ jobs:
     env:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
+      # Git Bash must not rewrite arguments that start with "/" as Windows paths (git sparse-checkout
+      # patterns such as /LICENSE, installer and signtool switches). Paths given here are mixed or relative.
+      MSYS_NO_PATHCONV: "1"
     steps:
       # Files are built and compared byte for byte (fixtures, the woodwinds' licence): no CRLF conversion.
       - name: Keep line endings as committed
