@@ -6,8 +6,8 @@
 # in VACANCY.vst3/Contents/Resources/Samples), to C:\Program Files\Common Files\VST3, and an uninstaller
 # listed in Apps / Add or Remove Programs as "Windward Audio <PRODUCT>".
 # With --sign, Inno Setup signs the uninstaller it embeds and the installer it writes through
-# scripts/windows/sign-file.ps1 (Azure Artifact Signing; the azure/artifact-signing-action step must
-# have run earlier in the job, and the AZURE_* variables must be set).
+# scripts/windows/sign-file.ps1 (Azure Artifact Signing: the signtool and dlib that the
+# azure/artifact-signing-action step installed earlier in the job, and the AZURE_* variables).
 # Writes <out>/<PRODUCT> Installer.exe and <out>/<PRODUCT> - Read Me.pdf. Runs in Git Bash on Windows.
 # Usage: scripts/build-installer-windows.sh [--sign] <VACANCY.vst3> <VACANCY FX.vst3> <out dir>
 set -euo pipefail
@@ -81,7 +81,17 @@ if [[ $sign == 1 ]]; then
     args+=("/Sazure=pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File \$q$(cygpath -w "$here/scripts/windows/sign-file.ps1")\$q \$f" /DSign)
 fi
 # (MSYS must not rewrite the /D... and /S... switches as paths.)
-MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$iscc" "${args[@]}" "$(cygpath -w "$work/$product.iss")"
+failures="$(cygpath -u "${RUNNER_TEMP:-${TEMP:-/tmp}}")/azure-sign-failures.txt"
+rm -f "$failures"
+if ! MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' "$iscc" "${args[@]}" "$(cygpath -w "$work/$product.iss")"; then
+    if [[ $sign == 1 ]]; then
+        [[ -f "$failures" ]] && { echo "Signing output (scripts/windows/sign-file.ps1):"; cat "$failures"; }
+        echo "::error title=Installer::Inno Setup failed. If it says 'Sign Tool command failed', scripts/windows/sign-file.ps1 could not sign the uninstaller or the installer (its signtool output is above)."
+    else
+        echo "::error title=Installer::Inno Setup failed (unsigned build)"
+    fi
+    exit 1
+fi
 [[ -f "$out/$product Installer.exe" ]] || { echo "::error title=Installer::Inno Setup did not write $out/$product Installer.exe"; exit 1; }
 cp "$stage/$product - Read Me.pdf" "$out/"
 ls -la "$out"

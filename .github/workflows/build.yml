@@ -244,6 +244,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Dependencies
+        timeout-minutes: 10
         run: sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev
       - name: JUCE source cache
         id: juce
@@ -252,6 +253,7 @@ jobs:
           path: ${{ runner.temp }}/juce
           key: juce-${{ env.JUCE_COMMIT }}
       - name: Fetch JUCE 8.0.16
+        timeout-minutes: 15
         if: steps.juce.outputs.cache-hit != 'true'
         run: bash scripts/ci-fetch-juce.sh "${{ runner.temp }}/juce" "$JUCE_COMMIT"
       - name: Compiler cache
@@ -267,6 +269,7 @@ jobs:
       # build/samples (shipped in every bundle), the captures into build/captures (embedded).
       # Without the secret the instruments play their synthesised stand-ins (a warning says so).
       - name: Fetch and prepare the recordings and the effect captures (private repository)
+        timeout-minutes: 20
         env:
           SAMPLES_TOKEN: ${{ secrets.SAMPLES_TOKEN }}
         run: bash scripts/ci-fetch-samples.sh "${{ runner.temp }}/samples-src" build/samples build/captures
@@ -279,13 +282,16 @@ jobs:
           path: ${{ runner.temp }}/vsco-woodwinds
           key: vsco2ce-1.1.0-28092772-woodwinds-v1
       - name: Fetch and prepare the CC0 woodwind samples (official source, licence checked, cached)
+        timeout-minutes: 15
         run: bash scripts/ci-fetch-woodwinds.sh "${{ runner.temp }}/vsco-woodwinds" build/samples
       - name: Configure
+        timeout-minutes: 10
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJUCE_PATH="${{ runner.temp }}/juce"
           -DLIMINAL_BUILD_HOST=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
+        timeout-minutes: 45
         run: |
           cmake --build build --parallel 4
           ccache --show-stats
@@ -293,8 +299,10 @@ jobs:
       # built VST3s as a host does, renders the test phrase (INIT and three factory presets) and saves
       # each state; the Windows job does the same, then the crosscheck jobs compare and cross-load.
       - name: VST3 class IDs (the same on every platform)
+        timeout-minutes: 5
         run: python3 scripts/ci-check-vst3-ids.py build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
       - name: VST3 host render and saved states (reference for the Windows comparison)
+        timeout-minutes: 10
         run: |
           set -o pipefail
           mkdir -p build/crossplatform/linux
@@ -304,6 +312,7 @@ jobs:
           mkdir -p build/ci-plugins-linux
           cp -R build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" build/VacancyHost_artefacts/Release/VacancyHost build/ci-plugins-linux/
       - name: Upload the reference renders and states
+        timeout-minutes: 10
         uses: actions/upload-artifact@v4
         with:
           name: VACANCY-crossplatform-linux
@@ -311,6 +320,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload the Linux VST3s and VacancyHost (for the cross-platform check only)
+        timeout-minutes: 10
         uses: actions/upload-artifact@v4
         with:
           name: VACANCY-ci-plugins-linux
@@ -319,47 +329,90 @@ jobs:
           retention-days: 3
       # The full processor suite in parallel shards, then the CPU-measuring group alone.
       - name: Processor tests (full suite)
+        timeout-minutes: 40
         run: bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs
       # VACANCY FX: its full suite (strength on guitar, vocal and a full mix in every room, level match,
       # clicks, latency, real-time safety, presets, the editor), then its listening render.
       - name: VACANCY FX processor tests (full suite)
+        timeout-minutes: 20
         run: |
           set -o pipefail
           build/TapewornFXTests_artefacts/Release/TapewornFXTests --snapshot build/test-logs/fx-editor.png | tee build/test-logs/fx-tests.txt
       - name: VACANCY FX listening render (the same guitar, vocal and mix phrase dry and through six rooms at LIMINALITY 0, 50 and 100 percent, with cue sheet)
+        timeout-minutes: 10
         run: build/TapewornFXTests_artefacts/Release/TapewornFXTests --render build/test-logs/fx-listening
       - name: Listening render (each instrument, in the corridor, then dry)
+        timeout-minutes: 10
         run: build/LiminalTests_artefacts/Release/LiminalTests --render build/test-logs/m1b-instruments.wav
       - name: "Listening render (one piano phrase through all ten rooms, a shuffled blind version with cue sheet, each room bed alone for 60 s, all 30 Characters)"
+        timeout-minutes: 10
         run: build/LiminalTests_artefacts/Release/LiminalTests --render-places build/test-logs/u2-rooms.wav
       - name: Listening render (pedal captures, one piano phrase through all ten rooms, before and after, with an A/B file and cue sheet)
+        timeout-minutes: 10
         run: build/LiminalTests_artefacts/Release/LiminalTests --render-captures build/test-logs/captures-rooms.wav
       - name: Listening render (Liminality, one piano phrase at 0, 40 and 100 percent, dry and in three rooms, with cue sheet)
+        timeout-minutes: 10
         run: build/LiminalTests_artefacts/Release/LiminalTests --render-liminality build/test-logs/liminality-piano.wav
       - name: Listening render (the recorded instruments, one piano phrase and chords on each, dry, in three rooms, at Liminality 0, 50 and 100 percent, with cue sheet)
+        timeout-minutes: 10
         run: build/LiminalTests_artefacts/Release/LiminalTests --render-recorded build/test-logs/recorded-instruments.wav
       - name: Listening render (the instrument library, the same phrase on all twenty instruments, dry and in three rooms, with cue sheet)
+        timeout-minutes: 10
         run: build/LiminalTests_artefacts/Release/LiminalTests --render-library build/test-logs/library-instruments.flac
       - name: Listening render (real woodwinds, each changed instrument before and after, dry and in three rooms, with cue sheet)
+        timeout-minutes: 10
         run: build/LiminalTests_artefacts/Release/LiminalTests --render-woodwinds build/test-logs/woodwinds.flac
       # 2026-11-05 patch notes: the four-part test piece on the seven instruments they name, after the patch
       # and before it (the code before, 13351aa, built with today's render: scripts/build-before.sh).
       - name: Listening render (the four-part test piece on seven instruments, after the patch notes)
+        timeout-minutes: 10
         run: build/LiminalTests_artefacts/Release/LiminalTests --render-piece build/test-logs/piece-after.flac
       - name: Build the code before the patch notes, for the before render
+        timeout-minutes: 40
         run: bash scripts/build-before.sh 13351aa58e15bc454eb9cfddaed1a5dfc3253988 "${{ runner.temp }}/before-src" "${{ runner.temp }}/before-build" "${{ runner.temp }}/juce" build/samples build/captures
       - name: Listening render (the four-part test piece, before the patch notes)
+        timeout-minutes: 10
         run: |
           "${{ runner.temp }}/before-build/LiminalTests_artefacts/Release/LiminalTests" --render-piece build/test-logs/piece-before.flac
           "${{ runner.temp }}/before-build/LiminalTests_artefacts/Release/LiminalTests" --probe-treatment | tee build/test-logs/treatment-before.txt
           build/LiminalTests_artefacts/Release/LiminalTests --probe-treatment | tee build/test-logs/treatment-after.txt
+      # 2026-12-14: this ~800 MB upload (23 s on 2026-12-07) stalled on 2026-12-13 until the job timeout
+      # cancelled the whole job. Each attempt now has its own timeout, a stalled one is retried once
+      # (overwriting a partial artifact), and a second failure fails the job with a clear message.
+      # (The renders are FLAC and WAV, which do not compress further: compression-level 0.)
       - name: Upload test logs, editor snapshot and listening render
+        id: testlogs
         if: always()
+        timeout-minutes: 12
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: VACANCY-linux-test-logs
           path: build/test-logs/
           if-no-files-found: warn
+          compression-level: 0
+      - name: Upload test logs (second attempt, after a failed or stalled first one)
+        id: testlogs2
+        if: always() && steps.testlogs.outcome == 'failure'
+        timeout-minutes: 12
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: VACANCY-linux-test-logs
+          path: build/test-logs/
+          if-no-files-found: warn
+          compression-level: 0
+          overwrite: true
+      - name: Check the test log upload
+        if: always() && steps.testlogs.outcome == 'failure'
+        timeout-minutes: 2
+        run: |
+          if [[ "${{ steps.testlogs2.outcome }}" == success ]]; then
+            echo "::warning title=Test log upload::the first upload of VACANCY-linux-test-logs failed or stalled (12 minute timeout); the second attempt succeeded"
+          else
+            echo "::error title=Test log upload::uploading VACANCY-linux-test-logs failed or stalled twice (12 minute timeout per attempt; the upload normally takes under a minute). The tests themselves passed or failed above; re-run the job."
+            exit 1
+          fi
   windows:
     # 2026-12-07: the Windows build. VACANCY and VACANCY FX as VST3 (x64, MSVC, Release, static runtime),
     # from the same sources and the same recordings as macOS: the same sound, presets and state. Tests,
@@ -514,6 +567,7 @@ jobs:
           cp "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3/Contents/x86_64-win/VACANCY FX.vst3" "build/win-sign/VACANCY FX.dll"
       - name: Sign the VST3 binaries (Azure Artifact Signing, SHA-256, timestamped)
         if: steps.signing.outputs.enabled == 'true'
+        timeout-minutes: 15
         uses: azure/artifact-signing-action@v1
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -543,9 +597,10 @@ jobs:
             MSYS_NO_PATHCONV=1 signtool verify /pa "$(cygpath -w "$b")" > /dev/null || { echo "::error title=Signing::$b lost its signature"; exit 1; }
           done
           echo "Both VST3 binaries signed, timestamped and verified."
-      # Inno Setup signs the uninstaller it embeds and the installer it writes (scripts/windows/sign-file.ps1,
-      # the ArtifactSigning module the action above installed, same account and profile).
+      # Inno Setup signs the uninstaller it embeds and the installer it writes (scripts/windows/sign-file.ps1:
+      # the same signtool, dlib and metadata as the action above, same account and profile).
       - name: Build the installer (Inno Setup, VACANCY Installer.exe)
+        timeout-minutes: 25
         env:
           AZURE_TENANT_ID: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ steps.signing.outputs.enabled == 'true' && secrets.AZURE_CLIENT_ID || '' }}
@@ -556,20 +611,40 @@ jobs:
         run: >
           bash scripts/build-installer-windows.sh ${{ steps.signing.outputs.enabled == 'true' && '--sign' || '' }}
           build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" dist-windows
-      - name: Verify the installer signature
-        if: steps.signing.outputs.enabled == 'true'
-        run: |
-          MSYS_NO_PATHCONV=1 signtool verify /pa /v "$(cygpath -w "dist-windows/VACANCY Installer.exe")" > build/ci-logs/installer-signature.txt 2>&1 || { cat build/ci-logs/installer-signature.txt; echo "::error title=Signing::VACANCY Installer.exe is not validly signed"; exit 1; }
-          grep -E 'Issued to|timestamp' build/ci-logs/installer-signature.txt | head -3 || true
       - name: Install with the installer (silent), as a customer would
+        timeout-minutes: 15
         run: bash scripts/ci-windows-install-test.sh install "dist-windows/VACANCY Installer.exe" build/ci-logs/install ${{ steps.signing.outputs.enabled == 'true' && '--signed' || '' }}
+      # 2026-12-14: after the install, so that it checks the installer and the uninstaller it installed
+      # (the one Inno Setup embedded and signed while compiling).
+      - name: Verify the installer signature (the installer and the installed uninstaller)
+        if: steps.signing.outputs.enabled == 'true'
+        timeout-minutes: 5
+        run: |
+          un="$(ls "/c/Program Files/Windward Audio/VACANCY/"unins*.exe 2>/dev/null | head -1 || true)"
+          [[ -n "$un" ]] || { echo "::error title=Signing::no installed uninstaller under C:\Program Files\Windward Audio\VACANCY"; exit 1; }
+          status=0
+          for pair in "installer|dist-windows/VACANCY Installer.exe" "uninstaller|$un"; do
+            label="${pair%%|*}"; f="${pair#*|}"
+            log="build/ci-logs/$label-signature.txt"
+            if MSYS_NO_PATHCONV=1 signtool verify /pa /v "$(cygpath -w "$f")" > "$log" 2>&1; then
+              echo "== $label: $(cygpath -w "$f")"
+              grep -E 'Issued to|Issued by|Expires|timestamp|Hash of file|Successfully verified|Number of (files|warnings|errors)' "$log" | sed 's/^[[:space:]]*/   /' | awk '!seen[$0]++' | head -14
+            else
+              cat "$log"
+              echo "::error title=Signing::the $label ($(basename "$f")) is not validly signed"
+              status=1
+            fi
+          done
+          exit $status
       - name: Download pluginval
+        timeout-minutes: 5
         run: |
           curl -fsSL --retry 4 -o "$WTEMP/pluginval.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           mkdir -p "$WTEMP/pluginval"
           unzip -q -o "$WTEMP/pluginval.zip" -d "$WTEMP/pluginval"
           ls "$WTEMP/pluginval"
       - name: pluginval at strictness 8 on the installed VACANCY and VACANCY FX
+        timeout-minutes: 45
         run: |
           mkdir -p build/ci-logs/pluginval
           status=0
@@ -586,6 +661,7 @@ jobs:
           done
           exit $status
       - name: Uninstall (silent) through the Apps entry
+        timeout-minutes: 15
         run: bash scripts/ci-windows-install-test.sh uninstall build/ci-logs/install
       # Customer download (docs/INSTALLER_STANDARD.md): VACANCY-<version>-Windows with only
       # "VACANCY Installer.exe" and "VACANCY - Read Me.pdf". The developer artifact stays separate.
@@ -601,6 +677,7 @@ jobs:
             echo "::notice title=Unsigned customer download::$name holds an unsigned installer (no Azure Artifact Signing in this run): fine for testing, not for customers (SmartScreen warns)."
           fi
       - name: Upload the customer download
+        timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.customer.outputs.name }}
@@ -611,12 +688,14 @@ jobs:
           mkdir -p dist-windows/dev
           cp -R build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" dist-windows/dev/
       - name: Upload the developer package (VST3 bundles, for testing only)
+        timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
           name: VACANCY-dev-Windows
           path: dist-windows/dev/
           if-no-files-found: error
       - name: Upload the renders and states for the crosscheck jobs
+        timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
           name: VACANCY-crossplatform-windows
@@ -624,6 +703,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload VacancyHost (for the cross-platform check only)
+        timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
           name: VACANCY-ci-host-windows
@@ -632,6 +712,7 @@ jobs:
           retention-days: 3
       - name: Upload diagnostics
         if: always()
+        timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
           name: VACANCY-windows-diagnostics
