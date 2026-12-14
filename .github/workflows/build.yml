@@ -629,7 +629,7 @@ jobs:
             if MSYS_NO_PATHCONV=1 signtool verify /pa /v "$(cygpath -w "$f")" > "$log" 2>&1; then
               echo "== $label: $(cygpath -w "$f")"
               grep -E 'Issued to|Issued by|Expires|timestamp|Hash of file' "$log" | sed 's/^[[:space:]]*/   /' | awk '!seen[$0]++' | head -16
-              grep -E 'Successfully verified|Number of (files|warnings|errors)' "$log" | sed 's/^[[:space:]]*/   /
+              grep -E 'Successfully verified|Number of (files|warnings|errors)' "$log" | sed 's/^[[:space:]]*/   /'
             else
               cat "$log"
               echo "::error title=Signing::the $label ($(basename "$f")) is not validly signed"
