@@ -16,6 +16,7 @@
 #include "Presets.h"
 #include "Brand.h"
 #include "SceneMeters.h"
+#include "Licensing/Licensing.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 #include <functional>
@@ -52,6 +53,10 @@ public:
     void setStateInformation(const void*, int) override;
 
     juce::AudioProcessorValueTreeState parameters;
+
+    // Licensing (1.0.1): the Moonbase controller (Licensing/Licensing.h). Not licensed, VACANCY is
+    // silent (the Power fade, then exact silence) and keeps every parameter and its saved state.
+    windward::Licensing licensing { brand::product };
 
     // Read by the editor (message thread); written once per block by the audio thread.
     // (The viewfinder's part, SceneMeters, is shared with VACANCY FX.)

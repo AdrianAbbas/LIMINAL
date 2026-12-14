@@ -138,7 +138,7 @@ void FxProcessor::updateBlockSettings() {
     inGain.target = dbGain(inputParam->load());
     outGain.target = dbGain(outputParam->load());
     mixGain.target = std::clamp(mixParam->load(), 0.0f, 1.0f);
-    bypassGain.target = bypassOn->load() > 0.5f ? 1.0f : 0.0f;
+    bypassGain.target = bypassOn->load() > 0.5f || !licensing.allowed() ? 1.0f : 0.0f;   // (not licensed: bypassed)
     // Intensity: the place's processing (Environment Amount) and, with it, how much of its room
     // (Space x Intensity / default: the default Intensity gives Space as set).
     spaceMix.target = std::clamp(spaceParam->load() * intensity / fxp::defaultIntensity, 0.0f, 1.0f);

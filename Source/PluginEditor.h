@@ -17,6 +17,7 @@
 #include "UI/ScrollList.h"
 #include "UI/InstrumentIcons.h"
 #include "UI/Viewfinder.h"
+#include "Licensing/LicenseUi.h"
 #include "UI/Widgets.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -371,10 +372,15 @@ public:
     juce::Button& performToggle() { return main.performToggle(); }
     juce::Button& presetsToggle() { return main.presetsToggle(); }
     const ui::FrameGovernor& governor() const { return main.governor(); }
+    // Licensing (1.0.1): the license line in the header and the activation overlay.
+    windward::LicenseBadge& licenseBadge() { return badge; }
+    windward::LicenseOverlay& licenseOverlay() { return overlay; }
 
 private:
     LiminalProcessor& processor;
     MainView main;
+    windward::LicenseBadge badge;
+    windward::LicenseOverlay overlay;
     bool ready = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiminalEditor)
 };

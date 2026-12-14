@@ -1252,8 +1252,81 @@ int writeSnapshots(const juce::String& path) {
     return writeVhsSnapshots(path);
 }
 
+//==============================================================================
+// Licensing (1.0.1, Source/Licensing): the gate. This suite is a test build (WINDWARD_TEST_LICENSE_BYPASS),
+// so the gate starts open; setAllowedForTests closes it as an unlicensed plug-in's would be.
+// Licensed: sound. Not licensed: exact silence (the Power fade first), every parameter and the saved
+// state kept and identical, and the sound back when licensed again.
+void testLicensing(Suite& s) {
+    s.section("licensing");
+    s.check(windward::Licensing::isTestBypassBuild(), "this suite is a test build (WINDWARD_TEST_LICENSE_BYPASS)");
+    Rig rig;
+    const auto status = rig.p->licensing.status();
+    s.check(status.kind == windward::Licensing::Status::Kind::testBuild && status.detail.contains("WINDWARD_TEST_LICENSE_BYPASS_BUILD"),
+            "a test build says so (and carries the marker CI refuses in shipped binaries)", status.detail.toStdString());
+    s.check(rig.p->licensing.allowed(), "licensed (test build): the gate is open");
+    const auto licensed = rig.render(1.5);
+    s.check(toDb(rms(licensed)) > -55.0 && finite(licensed), "licensed: the ambience plays", db(rms(licensed)));
+    // Settings a song would carry.
+    rig.set(params::master, -6.0f);
+    rig.set(params::environment, 5.0f);
+    rig.set(params::liminality, 0.6f);
+    juce::MemoryBlock before;
+    rig.p->getStateInformation(before);
+    std::vector<float> values;
+    for (auto* p : rig.p->getParameters()) values.push_back(p->getValue());
+
+    rig.p->licensing.setAllowedForTests(false);
+    s.check(!rig.p->licensing.allowed(), "not licensed: the gate is closed");
+    const auto fading = rig.render(0.3);
+    const auto locked = rig.render(2.0, { { rig.time + 0.1, juce::MidiMessage::noteOn(1, 64, juce::uint8(120)) },
+                                         { rig.time + 0.2, juce::MidiMessage::noteOn(1, 67, juce::uint8(120)) } });
+    s.check(finite(fading) && peak(fading) <= peak(licensed) + 0.05f, "not licensed: a click-free fade (no jump above the licensed level)",
+            juce::String(peak(fading)).toStdString());
+    s.check(rms(locked) == 0.0, "not licensed: exact silence, notes too", db(rms(locked)));
+    bool same = true;
+    int i = 0;
+    for (auto* p : rig.p->getParameters()) same = same && std::abs(p->getValue() - values[std::size_t(i++)]) < 1.0e-6f;
+    s.check(same, "not licensed: every parameter is kept");
+    juce::MemoryBlock whileLocked;
+    rig.p->getStateInformation(whileLocked);
+    s.check(whileLocked == before, "not licensed: the saved state is the same (nothing about the license is in it)");
+    {   // A song saved while not licensed opens with all its settings (and plays once licensed).
+        Rig fresh;
+        fresh.p->setStateInformation(whileLocked.getData(), int(whileLocked.getSize()));
+        bool restored = true;
+        int k = 0;
+        for (auto* p : fresh.p->getParameters()) restored = restored && std::abs(p->getValue() - values[std::size_t(k++)]) < 1.0e-5f;
+        s.check(restored, "a song saved while not licensed restores every parameter");
+    }
+    {   // Prepared while not licensed: silent from the first sample (no fade-in of sound).
+        Rig cold;
+        cold.p->licensing.setAllowedForTests(false);
+        cold.p->prepareToPlay(cold.rate, cold.block);
+        const auto first = cold.render(0.5, { { 0.0, juce::MidiMessage::noteOn(1, 60, juce::uint8(120)) } });
+        s.check(peak(first) == 0.0f, "prepared while not licensed: silent from the first sample");
+    }
+    {   // The editor opens while not licensed (a test build: the license line, no overlay).
+        rig.p->licensing.setAllowedForTests(false);
+        std::unique_ptr<juce::AudioProcessorEditor> editor(rig.p->createEditor());
+        auto* e = dynamic_cast<LiminalEditor*>(editor.get());
+        s.check(e != nullptr && e->licenseBadge().text().contains("TEST BUILD") && !e->licenseOverlay().showing(),
+                "the editor opens, with the license line in its header", e != nullptr ? e->licenseBadge().text().toStdString() : std::string());
+        rig.p->editorBeingDeleted(editor.get());
+    }
+    rig.p->licensing.setAllowedForTests(true);
+    rig.render(0.5);
+    const auto back = rig.render(1.5);
+    s.check(toDb(rms(back)) > -60.0 && finite(back), "licensed again: the sound comes back", db(rms(back)));
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (!windward::Licensing::isTestBypassBuild()) {
+        std::cout << "LiminalTests needs a test build: configure with -DWINDWARD_TEST_LICENSE_BYPASS=ON "
+                     "(a shipped build is silent without a license, so the audio checks cannot run)." << std::endl;
+        return 2;
+    }
     juce::String snapshot;
     juce::StringArray only;
     for (int i = 1; i < argc; ++i) {
@@ -1326,6 +1399,7 @@ int main(int argc, char** argv) {
     Suite s;
     if (run("parameters")) testParameters(s);
     if (run("smoke")) testSmoke(s);
+    if (run("licensing")) testLicensing(s);
     if (run("midi")) testMidi(s);
     if (run("levels")) testLevels(s);
     if (run("power")) testPower(s);

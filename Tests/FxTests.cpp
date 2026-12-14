@@ -1466,8 +1466,80 @@ int writeSources(const juce::String& path) {
 
 } // namespace
 
+//==============================================================================
+// Licensing (1.0.1, Source/Licensing): the gate. This suite is a test build (WINDWARD_TEST_LICENSE_BYPASS),
+// so the gate starts open; setAllowedForTests closes it as an unlicensed plug-in's would be.
+// Licensed: the effect. Not licensed: a clean bypass (bit for bit the input, delayed by the reported
+// latency, after the Bypass cross-fade), every parameter and the saved state kept, the effect back
+// when licensed again.
+void testLicensing(Suite& s) {
+    s.section("licensing");
+    s.check(windward::Licensing::isTestBypassBuild(), "this suite is a test build (WINDWARD_TEST_LICENSE_BYPASS)");
+    const auto& in = materials()[1].signal;
+    const auto bitExact = [](const Rig& rig, const Signal& input, const Signal& out, std::size_t from) {
+        const auto lat = std::size_t(rig.latency());
+        for (std::size_t i = from; i < input.first.size() && i + lat < out.first.size(); ++i)
+            if (out.first[i + lat] != input.first[i] || out.second[i + lat] != input.second[i]) return false;
+        return true;
+    };
+    {
+        Rig rig;
+        s.check(rig.p->licensing.status().kind == windward::Licensing::Status::Kind::testBuild, "a test build says so");
+        const auto processed = rig.run(in, 0.1);
+        s.check(!bitExact(rig, in, processed, 0), "licensed (test build): the effect processes the input");
+        rig.set(fxp::mix, 0.8f);
+        juce::MemoryBlock before;
+        rig.p->getStateInformation(before);
+        std::vector<float> values;
+        for (auto* p : rig.p->getParameters()) values.push_back(p->getValue());
+        rig.p->licensing.setAllowedForTests(false);
+        const auto locked = rig.run(in, 0.1);
+        // The cross-fade lasts 25 ms (1200 samples at 48 kHz); after it, the input itself.
+        s.check(bitExact(rig, in, locked, std::size_t(0.03 * rig.rate)), "not licensed: a clean bypass, the input bit for bit, delayed by the reported latency");
+        bool finiteOut = true;
+        for (float v : locked.first) finiteOut = finiteOut && std::isfinite(v);
+        s.check(finiteOut, "not licensed: the output is finite through the cross-fade");
+        bool same = true;
+        int i = 0;
+        for (auto* p : rig.p->getParameters()) same = same && std::abs(p->getValue() - values[std::size_t(i++)]) < 1.0e-6f;
+        s.check(same, "not licensed: every parameter is kept (Bypass too: the gate is not the Bypass parameter)");
+        juce::MemoryBlock whileLocked;
+        rig.p->getStateInformation(whileLocked);
+        s.check(whileLocked == before, "not licensed: the saved state is the same (nothing about the license is in it)");
+        Rig fresh;
+        fresh.p->setStateInformation(whileLocked.getData(), int(whileLocked.getSize()));
+        bool restored = true;
+        int k = 0;
+        for (auto* p : fresh.p->getParameters()) restored = restored && std::abs(p->getValue() - values[std::size_t(k++)]) < 1.0e-5f;
+        s.check(restored, "a song saved while not licensed restores every parameter");
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> editor(rig.p->createEditor());
+            auto* e = dynamic_cast<fx::FxEditor*>(editor.get());
+            s.check(e != nullptr && e->licenseBadge().text().contains("TEST BUILD") && !e->licenseOverlay().showing(),
+                    "the editor opens, with the license line in its header");
+            rig.p->editorBeingDeleted(editor.get());
+        }
+        rig.p->licensing.setAllowedForTests(true);
+        rig.run(in, 0.0);
+        const auto back = rig.run(in, 0.1);
+        s.check(!bitExact(rig, in, back, 0), "licensed again: the effect processes the input");
+    }
+    {   // Prepared while not licensed: the bypass from the first sample.
+        Rig rig;
+        rig.p->licensing.setAllowedForTests(false);
+        rig.prepare();
+        const auto out = rig.run(in, 0.1);
+        s.check(bitExact(rig, in, out, 0), "prepared while not licensed: the input bit for bit from the first sample");
+    }
+}
+
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (!windward::Licensing::isTestBypassBuild()) {
+        std::cout << "TapewornFXTests needs a test build: configure with -DWINDWARD_TEST_LICENSE_BYPASS=ON "
+                     "(a shipped build bypasses its effect without a license, so the checks cannot run)." << std::endl;
+        return 2;
+    }
     juce::String snapshot;
     juce::StringArray only;
     for (int i = 1; i < argc; ++i) {
@@ -1492,6 +1564,7 @@ int main(int argc, char** argv) {
     const auto run = [&](const char* name) { return only.isEmpty() || only.contains(name); };
     Suite s;
     if (run("smoke")) testSmoke(s);
+    if (run("licensing")) testLicensing(s);
     if (run("parameters")) testParameters(s);
     if (run("latency")) testLatency(s);
     if (run("presets")) testPresets(s);

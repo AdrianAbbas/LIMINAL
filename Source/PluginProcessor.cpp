@@ -312,7 +312,7 @@ void LiminalProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     presenceDry.reset(1.0f);
     presenceRoom.reset(1.0f);
     powerGain.coef = float(1.0 - std::exp(-1.0 / (0.012 * sampleRate)));
-    powerGain.reset(power->load() > 0.5f ? 1.0f : 0.0f);
+    powerGain.reset(power->load() > 0.5f && licensing.allowed() ? 1.0f : 0.0f);
     masterGain.reset(params::levelGain(master->load()));
     instrumentGain.reset(params::levelGain(instrumentLevel->load()));
     ambienceGain.reset(params::levelGain(ambienceLevel->load()));
@@ -591,7 +591,8 @@ void LiminalProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Midi
     juce::ScopedNoDenormals noDenormals;
     const int total = buffer.getNumSamples();
     updateMirror();
-    powerGain.target = power->load() > 0.5f ? 1.0f : 0.0f;
+    // Not licensed (Licensing/Licensing.h): the same fade as Power, then exact silence.
+    powerGain.target = power->load() > 0.5f && licensing.allowed() ? 1.0f : 0.0f;
     masterGain.target = params::levelGain(master->load());
     instrumentGain.target = params::levelGain(instrumentLevel->load());
     ambienceGain.target = params::levelGain(ambienceLevel->load());

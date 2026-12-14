@@ -8,6 +8,7 @@
 #include "Fx/FxProcessor.h"
 #include "UI/ScrollList.h"
 #include "UI/Viewfinder.h"
+#include "Licensing/LicenseUi.h"
 #include "UI/Widgets.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -149,10 +150,15 @@ public:
     bool keyPressed(const juce::KeyPress&) override;
     static constexpr int defaultWidth = Viewfinder::defaultWidth, defaultHeight = Viewfinder::defaultHeight;
     FxView& view() { return main; }
+    // Licensing (1.0.1): the license line in the header and the activation overlay.
+    windward::LicenseBadge& licenseBadge() { return badge; }
+    windward::LicenseOverlay& licenseOverlay() { return overlay; }
 
 private:
     FxProcessor& processor;
     FxView main;
+    windward::LicenseBadge badge;
+    windward::LicenseOverlay overlay;
     bool ready = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FxEditor)
 };

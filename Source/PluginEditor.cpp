@@ -1516,9 +1516,12 @@ void MainView::resized() {
 
 
 //==============================================================================
-LiminalEditor::LiminalEditor(LiminalProcessor& p) : AudioProcessorEditor(p), processor(p), main(p) {
+LiminalEditor::LiminalEditor(LiminalProcessor& p) : AudioProcessorEditor(p), processor(p), main(p), badge(p.licensing), overlay(p.licensing) {
     const float scale = std::clamp(p.uiScale.load(), 0.85f, 1.5f);   // before the calls below resize us
     addAndMakeVisible(main);
+    main.addAndMakeVisible(badge);     // in the header, top right (scaled with the view)
+    badge.onOpen = [this] { overlay.present(); };
+    addAndMakeVisible(overlay);        // over the whole window (shows itself while not licensed)
     setResizable(true, true);
     setResizeLimits(juce::roundToInt(defaultWidth * 0.85f), juce::roundToInt(defaultHeight * 0.85f), juce::roundToInt(defaultWidth * 1.5f), juce::roundToInt(defaultHeight * 1.5f));
     getConstrainer()->setFixedAspectRatio(double(defaultWidth) / double(defaultHeight));
@@ -1540,6 +1543,8 @@ void LiminalEditor::resized() {
     const float y = std::floor(0.5f * (float(getHeight()) - scale * float(defaultHeight)));
     main.setBounds(0, 0, defaultWidth, defaultHeight);
     main.setTransform(juce::AffineTransform::scale(scale).translated(std::max(0.0f, x), std::max(0.0f, y)));
+    badge.setBounds(defaultWidth - 500, 5, 470, 18);
+    overlay.setBounds(getLocalBounds());
     if (ready) processor.uiScale.store(std::clamp(scale, 0.85f, 1.5f));
 }
 

@@ -6,7 +6,8 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Target architectures")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum macOS version")
 endif()
-project(LIMINAL VERSION 0.4.0 LANGUAGES C CXX)
+# 1.0.1 (2026-12-14): licensing (Moonbase). C stays enabled: the Moonbase module compiles one C file.
+project(LIMINAL VERSION 1.0.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -14,6 +15,13 @@ option(LIMINAL_BUILD_TESTS "Build the offline processor tests" ON)
 # VacancyHost (tools/vst3-host): a minimal VST3 host for CI's cross-platform checks (renders, saved
 # states, the editor at every scale). Off by default; the Windows and Linux CI jobs turn it on.
 option(LIMINAL_BUILD_HOST "Build VacancyHost, the VST3 host used by CI" OFF)
+# Licensing (1.0.1, Source/Licensing): TEST BUILDS ONLY. ON compiles the license gate
+# (Source/Licensing/Licensing.cpp, and nothing else) with the bypass, so the test suites, the
+# listening renders and the VST3s VacancyHost renders for the cross-platform null tests play without
+# a license. Release, signed and packaged builds are built with it OFF (the default): CI configures
+# the shipped trees without it, and scripts/ci-check-no-license-bypass.py fails any shipped binary
+# that carries the bypass build's marker.
+option(WINDWARD_TEST_LICENSE_BYPASS "TEST BUILDS ONLY: open the license gate without a license (never for release)" OFF)
 # Windows (2026-12-07): the static MSVC runtime, so the VST3s need no Visual C++ redistributable.
 if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "MSVC runtime (static)")
@@ -27,6 +35,33 @@ else()
         GIT_TAG ea77444750de45e036e0279bb0291144bf8e3688 # JUCE 8.0.16
         GIT_SHALLOW FALSE)
     FetchContent_MakeAvailable(JUCE)
+endif()
+# Licensing (1.0.1): Moonbase's JUCE module, moonbase_licensing, in module-only mode (after JUCE: it is
+# added with juce_add_module; the core SDK and its OpenSSL / curl lookups are skipped). Pinned to the
+# commit after v4.18.0 that stops enabling OBJC / OBJCXX, which would build every .mm file (most of JUCE
+# on macOS) without -fvisibility=hidden. The module's .mm file is still compiled as Objective-C++
+# (clang, from the extension), its .c file as C (enabled in project() above).
+include(FetchContent)
+FetchContent_Declare(moonbase_cpp GIT_REPOSITORY https://github.com/Moonbase-sh/moonbase-cpp.git
+    GIT_TAG 3f4c0cb2737acc6d83e96cb9212597131f8d1d75 # v4.18.0 + "stop enabling Objective-C++ for the JUCE targets" (#60)
+    GIT_SHALLOW FALSE)
+set(MOONBASE_JUCE_MODULE_ONLY ON CACHE BOOL "Only the moonbase_licensing JUCE module" FORCE)
+FetchContent_MakeAvailable(moonbase_cpp)
+# The account's public license-verification keys (a JWK Set), embedded at build time.
+juce_add_binary_data(WindwardLicenseKeys HEADER_NAME LicenseKeys.h NAMESPACE LicenseKeys
+    SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/config/moonbase_keyset.json")
+# On Linux JUCE makes HTTPS requests through libcurl (needed by the module there); macOS and Windows use
+# the system's own HTTP stack and ignore the flag.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(WINDWARD_USE_CURL 1)
+    set(WINDWARD_NEEDS_CURL NEEDS_CURL TRUE)
+else()
+    set(WINDWARD_USE_CURL 0)
+    set(WINDWARD_NEEDS_CURL "")
+endif()
+if(WINDWARD_TEST_LICENSE_BYPASS)
+    message(WARNING "WINDWARD_TEST_LICENSE_BYPASS is ON: a TEST build, the plug-ins play without a license. Never release, sign or package it.")
+    set_source_files_properties(Source/Licensing/Licensing.cpp PROPERTIES COMPILE_DEFINITIONS WINDWARD_TEST_LICENSE_BYPASS=1)
 endif()
 set(LIMINAL_FORMATS VST3 Standalone)
 if(APPLE)
@@ -58,13 +93,15 @@ juce_add_plugin(LIMINAL
     # Lets sandboxed hosts (GarageBand) load it in-process. It must still work
     # out-of-process, which the AU host harness checks.
     AU_SANDBOX_SAFE TRUE
+    ${WINDWARD_NEEDS_CURL}
     COPY_PLUGIN_AFTER_BUILD FALSE)
 # The sources both plug-ins share (2026-11-06): the places (rooms, signatures, captures,
 # Characters, evolution, the effects rack), LIMINALITY, and the editor's viewfinder and parts.
 set(TAPEWORN_SHARED_SOURCES
     Source/DSP/Ambience.cpp Source/DSP/Environment.cpp Source/DSP/Signature.cpp Source/DSP/Effects.cpp Source/DSP/Characters.cpp
     Source/DSP/Space.cpp Source/DSP/Convolver.cpp Source/DSP/Captures.cpp Source/DSP/Liminality.cpp
-    Source/UI/SceneArt.cpp Source/UI/PhotoScene.cpp Source/UI/Vhs.cpp Source/UI/Widgets.cpp Source/UI/Viewfinder.cpp)
+    Source/UI/SceneArt.cpp Source/UI/PhotoScene.cpp Source/UI/Vhs.cpp Source/UI/Widgets.cpp Source/UI/Viewfinder.cpp
+    Source/Licensing/Licensing.cpp Source/Licensing/LicenseUi.cpp)
 target_sources(LIMINAL PRIVATE
     ${TAPEWORN_SHARED_SOURCES}
     Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Parameters.cpp
@@ -123,9 +160,9 @@ else()
     message(STATUS "VACANCY: no recordings (${LIMINAL_SAMPLES_DIR}) - the instruments play their synthesised stand-ins")
 endif()
 target_compile_definitions(LIMINAL PUBLIC
-    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=${WINDWARD_USE_CURL} JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0)
-target_link_libraries(LIMINAL PRIVATE juce::juce_audio_utils juce::juce_dsp
+target_link_libraries(LIMINAL PRIVATE juce::juce_audio_utils juce::juce_dsp moonbase_licensing WindwardLicenseKeys
     PUBLIC juce::juce_recommended_config_flags)
 
 # VACANCY FX (2026-11-06 as TAPEWORN FX; renamed 2026-11-07): the audio effect from the same sources -
@@ -155,13 +192,14 @@ juce_add_plugin(TapewornFX
     VST3_CATEGORIES Fx Reverb
     AU_MAIN_TYPE kAudioUnitType_Effect
     AU_SANDBOX_SAFE TRUE
+    ${WINDWARD_NEEDS_CURL}
     COPY_PLUGIN_AFTER_BUILD FALSE)
 target_sources(TapewornFX PRIVATE
     ${TAPEWORN_SHARED_SOURCES}
     Source/Fx/FxProcessor.cpp Source/Fx/FxEditor.cpp Source/Fx/FxParameters.cpp Source/Fx/FxLiminality.cpp Source/Fx/FxPresets.cpp)
 target_include_directories(TapewornFX PUBLIC Source)
 target_compile_definitions(TapewornFX PUBLIC TAPEWORN_FX=1
-    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=${WINDWARD_USE_CURL} JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_REPORT_APP_USAGE=0)
 if(LIMINAL_SCENE_FILES)
     target_link_libraries(TapewornFX PRIVATE LiminalScenes)
@@ -175,22 +213,24 @@ if(TARGET LiminalCaptures)
 else()
     target_compile_definitions(TapewornFX PUBLIC LIMINAL_HAS_CAPTURES=0)
 endif()
-target_link_libraries(TapewornFX PRIVATE juce::juce_audio_utils juce::juce_dsp
+target_link_libraries(TapewornFX PRIVATE juce::juce_audio_utils juce::juce_dsp moonbase_licensing WindwardLicenseKeys
     PUBLIC juce::juce_recommended_config_flags)
 if(LIMINAL_BUILD_TESTS)
     enable_testing()
-    juce_add_console_app(LiminalTests PRODUCT_NAME "LIMINAL Tests")
+    # The suites play audio, so they need a test build (-DWINDWARD_TEST_LICENSE_BYPASS=ON); without it
+    # they stop at once and say so.
+    juce_add_console_app(LiminalTests PRODUCT_NAME "LIMINAL Tests" ${WINDWARD_NEEDS_CURL})
     # The linked plugin target exports the same setting using its format macro.
     get_target_property(lm_test_definitions LiminalTests COMPILE_DEFINITIONS)
     list(REMOVE_ITEM lm_test_definitions JUCE_STANDALONE_APPLICATION=1)
     set_target_properties(LiminalTests PROPERTIES COMPILE_DEFINITIONS "${lm_test_definitions}")
     target_sources(LiminalTests PRIVATE Tests/LiminalTests.cpp)
     target_link_libraries(LiminalTests PRIVATE LIMINAL juce::juce_audio_utils)
-    target_compile_definitions(LiminalTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+    target_compile_definitions(LiminalTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=${WINDWARD_USE_CURL} JUCE_VST3_CAN_REPLACE_VST2=0
         LIMINAL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")   # (fixtures: __FILE__ is relative under ccache's base dir)
     add_test(NAME liminal_tests COMMAND LiminalTests)
     # VACANCY FX's own suite (it links the effect; the instrument's suite links the instrument).
-    juce_add_console_app(TapewornFXTests PRODUCT_NAME "TAPEWORN FX Tests")
+    juce_add_console_app(TapewornFXTests PRODUCT_NAME "TAPEWORN FX Tests" ${WINDWARD_NEEDS_CURL})
     get_target_property(fx_test_definitions TapewornFXTests COMPILE_DEFINITIONS)
     if(fx_test_definitions)
         list(REMOVE_ITEM fx_test_definitions JUCE_STANDALONE_APPLICATION=1)
@@ -198,7 +238,7 @@ if(LIMINAL_BUILD_TESTS)
     endif()
     target_sources(TapewornFXTests PRIVATE Tests/FxTests.cpp)
     target_link_libraries(TapewornFXTests PRIVATE TapewornFX juce::juce_audio_utils)
-    target_compile_definitions(TapewornFXTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+    target_compile_definitions(TapewornFXTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=${WINDWARD_USE_CURL} JUCE_VST3_CAN_REPLACE_VST2=0
         LIMINAL_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME tapeworn_fx_tests COMMAND TapewornFXTests)
 endif()

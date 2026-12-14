@@ -23,6 +23,7 @@
 #include "Fx/FxPresets.h"
 #include "Brand.h"
 #include "SceneMeters.h"
+#include "Licensing/Licensing.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 #include <atomic>
@@ -62,6 +63,11 @@ public:
     void setStateInformation(const void*, int) override;
 
     juce::AudioProcessorValueTreeState parameters;
+
+    // Licensing (1.0.1, Licensing/Licensing.h): one license or trial unlocks VACANCY and VACANCY FX.
+    // Not licensed, VACANCY FX is a clean bypass (its Bypass cross-fade: the input, delayed by the
+    // reported latency) and keeps every parameter and its saved state.
+    windward::Licensing licensing { brand::product };
     SceneMeters meters;   // (instrument: the input's level, ambience: the room sound's, output)
     std::atomic<float> uiScale { 1.0f };
     std::atomic<float> vhsWarble { 0.0f };   // the picture's tape struggling (the optional audio warble follows)
