@@ -628,7 +628,8 @@ jobs:
             log="build/ci-logs/$label-signature.txt"
             if MSYS_NO_PATHCONV=1 signtool verify /pa /v "$(cygpath -w "$f")" > "$log" 2>&1; then
               echo "== $label: $(cygpath -w "$f")"
-              grep -E 'Issued to|Issued by|Expires|timestamp|Hash of file|Successfully verified|Number of (files|warnings|errors)' "$log" | sed 's/^[[:space:]]*/   /' | awk '!seen[$0]++' | head -14
+              grep -E 'Issued to|Issued by|Expires|timestamp|Hash of file' "$log" | sed 's/^[[:space:]]*/   /' | awk '!seen[$0]++' | head -16
+              grep -E 'Successfully verified|Number of (files|warnings|errors)' "$log" | sed 's/^[[:space:]]*/   /
             else
               cat "$log"
               echo "::error title=Signing::the $label ($(basename "$f")) is not validly signed"
@@ -641,7 +642,7 @@ jobs:
         run: |
           curl -fsSL --retry 4 -o "$WTEMP/pluginval.zip" https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
           mkdir -p "$WTEMP/pluginval"
-          unzip -q -o "$WTEMP/pluginval.zip" -d "$WTEMP/pluginval"
+          python3 -m zipfile -e "$WTEMP/pluginval.zip" "$WTEMP/pluginval"   # (the windows-2025 image no longer has unzip)
           ls "$WTEMP/pluginval"
       - name: pluginval at strictness 8 on the installed VACANCY and VACANCY FX
         timeout-minutes: 45
