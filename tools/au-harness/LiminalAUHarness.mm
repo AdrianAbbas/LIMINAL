@@ -16,7 +16,10 @@
 //
 // Usage:
 //   LiminalAUHarness [--strict] [--no-window] [--component aumu:Lmnl:Veil]
-//                 [--only v2-oop|v2-inproc|auaudiounit] [--liminal-state file] [--tapeworn-state file]
+//                 [--only v2-oop|v2-inproc|auaudiounit] [--liminal-state file] [--tapeworn-state file] [--unlicensed]
+//
+// --unlicensed (1.0.1): the plug-in has no license on this computer, so it is silent by design; the
+// "is audible" checks check for silence instead.
 //
 // Without --strict the harness reports and exits 0 (used to characterise an
 // old build). With --strict any FAIL gives exit code 1. Exit code 2 means the
@@ -164,6 +167,17 @@ constexpr const char* pluginImageNeedle = "VACANCY.component/Contents/MacOS/";
 // Direction Update 2: the beds are quiet (the pool and the hotel near -50 dBFS), so "audible"
 // means clearly above silence, not loud.
 constexpr double bedFloorDb = -60.0;
+
+// --unlicensed (1.0.1): the shipped build with no license on this computer (CI's runners), which is
+// silent by design until activated. Every "is audible" check then checks the same render for
+// silence instead (and still that the calls succeed and the output is finite); everything else
+// (instantiation, parameters, state, presets, rates, the view) is checked as usual.
+bool unlicensed = false;
+constexpr double silentDb = -120.0;
+void audible(Report& r, bool callsOk, bool soundOk, double loudestDb, const std::string& name, const std::string& detail) {
+    if (unlicensed) r.check(callsOk && loudestDb < silentDb, name + " [unlicensed build: silent instead]", detail);
+    else r.check(callsOk && soundOk, name, detail);
+}
 
 // Out-of-process rendering goes through Apple's render pipe, which expects a host's
 // timing: one block per block-duration with host time set, and playback stopped
@@ -549,8 +563,8 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
         auto res = host.render(4.0, 2.5);
         r.check(res.status == noErr, "render calls succeed", res.describe());
         r.check(res.finite, "output is finite");
-        r.check(res.rmsDb() > bedFloorDb, "default ambience is audible without MIDI (> -60 dBFS)", strf("%.1f dBFS", res.rmsDb()));
-        r.check(toDb(res.outRms[1]) > -50.0, "right channel is written", strf("R %.1f dBFS", toDb(res.outRms[1])));
+        audible(r, true, res.rmsDb() > bedFloorDb, res.rmsDb(), "default ambience is audible without MIDI (> -60 dBFS)", strf("%.1f dBFS", res.rmsDb()));
+        audible(r, true, toDb(res.outRms[1]) > -50.0, toDb(res.outRms[1]), "right channel is written", strf("R %.1f dBFS", toDb(res.outRms[1])));
         r.check(res.peak < 1.0f, "peak stays below 0 dBFS", strf("peak %.3f", double(res.peak)));
 
         const auto params = listParameters(unit);
@@ -562,7 +576,7 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
             auto before = host.render(1.5, 0.5);
             s = setParameter(unit, master->id, master->info.minValue);
             auto after = host.render(1.5, 0.5);
-            r.check(s == noErr && before.rmsDb() - after.rmsDb() > 12.0, "AudioUnitSetParameter(Master Level -> minimum) is audible",
+            audible(r, s == noErr, before.rmsDb() - after.rmsDb() > 12.0, std::max(before.rmsDb(), after.rmsDb()), "AudioUnitSetParameter(Master Level -> minimum) is audible",
                     strf("%.1f dBFS -> %.1f dBFS", before.rmsDb(), after.rmsDb()));
             setParameter(unit, master->id, original);
         } else {
@@ -577,7 +591,7 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
             r.check(off.rmsDb() < -90.0, "Power off is silent after the fade", off.describe());
             setParameter(unit, power->id, power->info.maxValue);
             auto on = host.render(3.5, 2.5);
-            r.check(on.rmsDb() > bedFloorDb, "Power on brings the ambience back", on.describe());
+            audible(r, true, on.rmsDb() > bedFloorDb, on.rmsDb(), "Power on brings the ambience back", on.describe());
             setParameter(unit, power->id, original);
         } else {
             r.check(false, "parameter named Power exists");
@@ -598,7 +612,7 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
             const OSStatus on = MusicDeviceMIDIEvent(unit, 0x90, 57, 110, 0);
             auto played = host.render(1.0, 0.0);
             MusicDeviceMIDIEvent(unit, 0x80, 57, 0, 0);
-            r.check(on == noErr && played.finite && played.rmsDb() > -40.0 && played.rmsDb() > quiet.rmsDb() + 20.0,
+            audible(r, on == noErr && played.finite, played.rmsDb() > -40.0 && played.rmsDb() > quiet.rmsDb() + 20.0, std::max(played.rmsDb(), quiet.rmsDb()),
                     "a MIDI note plays the instrument (audible)", strf("%.1f dBFS vs %.1f dBFS without", played.rmsDb(), quiet.rmsDb()));
             setParameter(unit, ambience->id, original);
             host.render(0.5, 0.0);
@@ -616,7 +630,7 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
                 AUPreset preset = *static_cast<const AUPreset*>(CFArrayGetValueAtIndex(presets, i));
                 s = AudioUnitSetProperty(unit, kAudioUnitProperty_PresentPreset, kAudioUnitScope_Global, 0, &preset, sizeof(preset));
                 auto res = host.render(2.0, 1.0);
-                r.check(s == noErr && res.status == noErr && res.finite && res.rmsDb() > bedFloorDb,
+                audible(r, s == noErr && res.status == noErr && res.finite, res.rmsDb() > bedFloorDb, res.rmsDb(),
                         strf("preset %ld '%s' is audible", long(preset.presetNumber), toString(preset.presetName).c_str()),
                         strf("%.1f dBFS", res.rmsDb()));
             }
@@ -705,7 +719,7 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
         s = host.configure(rate, 2, rate > 50000 ? 4096 : 64);
         if (r.check(s == noErr, strf("stereo @%.0f initialise (max %u frames)", rate, unsigned(host.maxFrames)), statusText(s))) {
             auto res = host.render(3.0, 2.0);
-            r.check(res.status == noErr && res.finite && res.rmsDb() > bedFloorDb, strf("stereo @%.0f is audible", rate), res.describe());
+            audible(r, res.status == noErr && res.finite, res.rmsDb() > bedFloorDb, res.rmsDb(), strf("stereo @%.0f is audible", rate), res.describe());
         }
     }
 
@@ -713,7 +727,7 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
     s = host.configure(48000.0, 1);
     if (s == noErr) {
         auto res = host.render(3.0, 2.0);
-        r.check(res.status == noErr && res.finite && res.rmsDb() > bedFloorDb, "mono ->1 is audible", res.describe());
+        audible(r, res.status == noErr && res.finite, res.rmsDb() > bedFloorDb, res.rmsDb(), "mono ->1 is audible", res.describe());
     } else {
         r.info("mono ->1", strf("not accepted (%s)", statusText(s).c_str()));
     }
@@ -815,7 +829,7 @@ void auAudioUnitSuite(Report& r, AudioComponentDescription description, bool use
         else hostOutputBuffers = true;
     }
     r.check(res.status == noErr, "renderBlock calls succeed", res.describe());
-    r.check(res.finite && res.rmsDb() > bedFloorDb, "default ambience is audible", strf("%.1f dBFS", res.rmsDb()));
+    audible(r, res.finite, res.rmsDb() > bedFloorDb, res.rmsDb(), "default ambience is audible", strf("%.1f dBFS", res.rmsDb()));
     r.info("parameter tree", strf("%lu parameters", (unsigned long) unit.parameterTree.allParameters.count));
 
     NSDictionary<NSString*, id>* state = unit.fullState;
@@ -888,6 +902,7 @@ int main(int argc, const char* argv[]) {
             else if (a == "--component" && i + 1 < argc) componentText = argv[++i];
             else if (a == "--liminal-state" && i + 1 < argc) liminalStatePath = argv[++i];
             else if (a == "--tapeworn-state" && i + 1 < argc) tapewornStatePath = argv[++i];
+            else if (a == "--unlicensed") unlicensed = true;
             else { std::fprintf(stderr, "unknown argument %s\n", a.c_str()); return 64; }
         }
         if (componentText.size() != 14 || componentText[4] != ':' || componentText[9] != ':') {

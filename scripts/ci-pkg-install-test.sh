@@ -151,8 +151,8 @@ for arch in $archs; do
     # shellcheck disable=SC2086
     run_check "pkg-auval-fx-$arch" /usr/bin/arch -$arch /usr/bin/auval $strict -v aufx Tpfx Wnwd
     for suite in v2-oop v2-inproc; do
-        run_check "pkg-harness-$arch-$suite" /usr/bin/arch -$arch "$harness" --strict --only "$suite" "${old_states[@]}"
-        run_check "pkg-harness-fx-$arch-$suite" /usr/bin/arch -$arch "$fx_harness" --strict --only "$suite" "${fx_old_state[@]}"
+        run_check "pkg-harness-$arch-$suite" /usr/bin/arch -$arch "$harness" --unlicensed --strict --only "$suite" "${old_states[@]}"
+        run_check "pkg-harness-fx-$arch-$suite" /usr/bin/arch -$arch "$fx_harness" --unlicensed --strict --only "$suite" "${fx_old_state[@]}"
     done
 done
 grep -h -E "^(FAIL|SUMMARY)" "$logs"/pkg-harness-*.txt || true

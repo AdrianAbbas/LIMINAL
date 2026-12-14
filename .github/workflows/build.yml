@@ -67,27 +67,24 @@ jobs:
           key: vsco2ce-1.1.0-28092772-woodwinds-v1
       - name: Fetch and prepare the CC0 woodwind samples (official source, licence checked, cached)
         run: bash scripts/ci-fetch-woodwinds.sh "${{ runner.temp }}/vsco-woodwinds" build/samples
-      - name: Configure (universal arm64 + x86_64, macOS 10.15+)
+      # 1.0.1: the shipped tree is configured WITHOUT WINDWARD_TEST_LICENSE_BYPASS (the default), so the
+      # plug-ins built, signed, packaged and installed here are the licensed product. The smoke tests
+      # need sound, so they run at the end of the job, after the tree is reconfigured as a test build.
+      - name: Configure (universal arm64 + x86_64, macOS 10.15+, shipped build)
         run: >
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
-          -DJUCE_PATH="${{ runner.temp }}/juce"
+          -DJUCE_PATH="${{ runner.temp }}/juce" -DWINDWARD_TEST_LICENSE_BYPASS=OFF
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
           cmake --build build --parallel 4
           ccache --show-stats
-      # The full processor suite runs in the Linux job. Here a short smoke group checks
-      # each slice of the universal binary.
-      - name: Smoke test (arm64)
-        run: /usr/bin/arch -arm64 build/LiminalTests_artefacts/Release/LiminalTests --only smoke,parameters,recorded,woodwind
-      - name: Smoke test (x86_64 under Rosetta)
-        run: /usr/bin/arch -x86_64 build/LiminalTests_artefacts/Release/LiminalTests --only smoke,parameters
-      # VACANCY FX (2026-11-06), the effect built from the same sources: its own suite.
-      - name: VACANCY FX smoke test (arm64 and x86_64 under Rosetta)
-        run: |
-          /usr/bin/arch -arm64 build/TapewornFXTests_artefacts/Release/TapewornFXTests --only smoke,parameters,latency,mono
-          /usr/bin/arch -x86_64 build/TapewornFXTests_artefacts/Release/TapewornFXTests --only smoke,parameters,latency
+      - name: Licensing gate (the four shipped bundles have no test bypass and link Moonbase)
+        run: >
+          python3 scripts/ci-check-no-license-bypass.py
+          build/LIMINAL_artefacts/Release/AU/VACANCY.component build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3
+          "build/TapewornFX_artefacts/Release/AU/VACANCY FX.component" "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
       - name: Universal binary and Info.plist gate (instrument and effect)
         run: bash scripts/ci-check-bundles.sh build/LIMINAL_artefacts/Release build/TapewornFX_artefacts/Release
       # 2026-12-07: the VST3 class IDs, checked against the same file on macOS, Windows and Linux.
@@ -173,12 +170,36 @@ jobs:
           bash scripts/ci-verify-signing.sh dist/VACANCY.pkg
           build/LIMINAL_artefacts/Release/AU/VACANCY.component build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3
           "build/TapewornFX_artefacts/Release/AU/VACANCY FX.component" "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
+      - name: Licensing gate (the developer zip and the expanded VACANCY.pkg have no test bypass)
+        run: |
+          rm -rf "$RUNNER_TEMP/pkg-check"
+          /usr/sbin/pkgutil --expand-full dist/VACANCY.pkg "$RUNNER_TEMP/pkg-check"
+          python3 scripts/ci-check-no-license-bypass.py dist/VACANCY-macOS-Universal.zip "$RUNNER_TEMP/pkg-check"
       - name: Build AU host harnesses (instrument and effect)
         run: bash scripts/build-au-harness.sh build/LiminalAUHarness
       - name: Install a quarantined download with install-mac.sh, then auval and harnesses for both plug-ins (arm64 + x86_64)
         run: bash scripts/ci-user-install-test.sh dist/VACANCY-macOS-Universal.zip build/LiminalAUHarness build/ci-logs
       - name: Install VACANCY.pkg on the runner, then auval and harnesses on the installed copies (arm64 + x86_64)
         run: bash scripts/ci-pkg-install-test.sh ${{ steps.signing.outputs.enabled == 'true' && '--notarized' || '' }} dist/VACANCY.pkg build/LiminalAUHarness build/ci-logs/pkg
+      # 1.0.1: everything shipped is packaged above (dist/). The same tree is now reconfigured as a test
+      # build (WINDWARD_TEST_LICENSE_BYPASS, which only changes Source/Licensing/Licensing.cpp) and only
+      # the test programs are rebuilt, for the smoke tests of each slice of the universal binary (the
+      # full processor suite runs in the Linux job). The shipped bundles and packages are not rebuilt.
+      - name: Reconfigure as a test build and build the test programs (never packaged)
+        run: |
+          cmake -S . -B build -DWINDWARD_TEST_LICENSE_BYPASS=ON
+          cmake --build build --parallel 4 --target LiminalTests TapewornFXTests
+          python3 scripts/ci-check-no-license-bypass.py --expect-bypass build/LiminalTests_artefacts/Release/LiminalTests
+          python3 scripts/ci-check-no-license-bypass.py dist/VACANCY-macOS-Universal.zip
+      - name: Smoke test (arm64)
+        run: /usr/bin/arch -arm64 build/LiminalTests_artefacts/Release/LiminalTests --only smoke,licensing,parameters,recorded,woodwind
+      - name: Smoke test (x86_64 under Rosetta)
+        run: /usr/bin/arch -x86_64 build/LiminalTests_artefacts/Release/LiminalTests --only smoke,licensing,parameters
+      # VACANCY FX (2026-11-06), the effect built from the same sources: its own suite.
+      - name: VACANCY FX smoke test (arm64 and x86_64 under Rosetta)
+        run: |
+          /usr/bin/arch -arm64 build/TapewornFXTests_artefacts/Release/TapewornFXTests --only smoke,licensing,parameters,latency,mono
+          /usr/bin/arch -x86_64 build/TapewornFXTests_artefacts/Release/TapewornFXTests --only smoke,licensing,parameters,latency
       # Annotations are readable through the REST API; GitHub keeps at most 10 per step.
       - name: Publish install and arm64 harness logs as annotations
         if: always()
@@ -245,7 +266,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Dependencies
         timeout-minutes: 10
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev libcurl4-openssl-dev libssl-dev
       - name: JUCE source cache
         id: juce
         uses: actions/cache@v4
@@ -284,11 +305,13 @@ jobs:
       - name: Fetch and prepare the CC0 woodwind samples (official source, licence checked, cached)
         timeout-minutes: 15
         run: bash scripts/ci-fetch-woodwinds.sh "${{ runner.temp }}/vsco-woodwinds" build/samples
-      - name: Configure
+      # 1.0.1: nothing is shipped from Linux, so the whole tree is a test build (WINDWARD_TEST_LICENSE_BYPASS):
+      # the suites, the listening renders and the reference VST3 renders play without a license.
+      - name: Configure (test build)
         timeout-minutes: 10
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJUCE_PATH="${{ runner.temp }}/juce"
-          -DLIMINAL_BUILD_HOST=ON
+          -DLIMINAL_BUILD_HOST=ON -DWINDWARD_TEST_LICENSE_BYPASS=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         timeout-minutes: 45
@@ -301,6 +324,12 @@ jobs:
       - name: VST3 class IDs (the same on every platform)
         timeout-minutes: 5
         run: python3 scripts/ci-check-vst3-ids.py build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
+      - name: Licensing key set (config/moonbase_keyset.json parses and holds exactly the two expected keys)
+        timeout-minutes: 2
+        run: python3 scripts/ci-check-keyset.py config/moonbase_keyset.json
+      - name: The bypass marker check finds a test build (so it would find one in a shipped binary)
+        timeout-minutes: 2
+        run: python3 scripts/ci-check-no-license-bypass.py --expect-bypass build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
       - name: VST3 host render and saved states (reference for the Windows comparison)
         timeout-minutes: 10
         run: |
@@ -480,12 +509,16 @@ jobs:
           key: vsco2ce-1.1.0-28092772-woodwinds-windows-v1
       - name: Fetch and prepare the CC0 woodwind samples (official source, licence checked, cached)
         run: bash scripts/ci-fetch-woodwinds.sh "$WTEMP/vsco-woodwinds" build/samples
-      - name: Configure (x64, MSVC, Release, static runtime)
+      # 1.0.1: the shipped tree is configured WITHOUT WINDWARD_TEST_LICENSE_BYPASS (the default): the VST3s
+      # signed, packaged, installed and validated (pluginval) below are the licensed product. The suites
+      # and the renders need sound: they run after the installer, once the tree is reconfigured as a
+      # test build.
+      - name: Configure (x64, MSVC, Release, static runtime, shipped build)
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
           -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-          -DJUCE_PATH="$WTEMP/juce" -DLIMINAL_BUILD_HOST=ON
+          -DJUCE_PATH="$WTEMP/juce" -DLIMINAL_BUILD_HOST=ON -DWINDWARD_TEST_LICENSE_BYPASS=OFF
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: |
@@ -495,37 +528,13 @@ jobs:
         run: bash scripts/ci-windows-check-binaries.sh build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
       - name: VST3 class IDs (identical to the macOS and Linux VST3s)
         run: python3 scripts/ci-check-vst3-ids.py build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
-      # The same suites as Linux. Groups that time themselves can miss on a shared runner: one re-run.
-      - name: Processor tests (full suite)
-        timeout-minutes: 75
-        env:
-          TEST_SHARD_TIMEOUT: "1500"   # a shard that hangs is stopped and reported, not left to the job timeout
-        run: |
-          if ! bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs; then
-            echo "::warning title=Processor tests::a group failed; re-running the suite once (timing on a shared runner)"
-            bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs-retry
-          fi
-      - name: VACANCY FX processor tests (full suite)
-        timeout-minutes: 45
-        run: |
-          set -o pipefail
-          if ! build/TapewornFXTests_artefacts/Release/TapewornFXTests --snapshot build/test-logs/fx-editor.png > build/test-logs/fx-tests.txt 2>&1; then
-            grep -E '^FAIL|^MISS|passed, ' build/test-logs/fx-tests.txt || tail -30 build/test-logs/fx-tests.txt
-            echo "::warning title=VACANCY FX tests::a group failed; re-running once (timing on a shared runner)"
-            build/TapewornFXTests_artefacts/Release/TapewornFXTests --snapshot build/test-logs/fx-editor.png | tee build/test-logs/fx-tests-retry.txt
-          else
-            grep -E '^FAIL|^MISS|\[metric\]|passed, ' build/test-logs/fx-tests.txt
-          fi
-      - name: VST3 host render and saved states (compared with Linux in the crosscheck jobs)
-        run: |
-          set -o pipefail
-          mkdir -p build/crossplatform/windows build/ci-logs
-          build/VacancyHost_artefacts/Release/VacancyHost render build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 build/crossplatform/windows/vacancy | tee build/crossplatform/windows/vacancy.txt
-          build/VacancyHost_artefacts/Release/VacancyHost render "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" build/crossplatform/windows/vacancy-fx | tee build/crossplatform/windows/vacancy-fx.txt
-          python3 scripts/ci-hash-inputs.py build/crossplatform/windows/inputs.sha256 build/samples build/captures
+      - name: Licensing gate (the shipped VST3s have no test bypass and link Moonbase)
+        run: python3 scripts/ci-check-no-license-bypass.py build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
+      # On the shipped build: the activation overlay covers the editor (no license on the runner).
       - name: Editor at 100, 125, 150 and 200 percent (Windows display scaling, through the VST3 view)
         run: |
           set -o pipefail
+          mkdir -p build/ci-logs
           build/VacancyHost_artefacts/Release/VacancyHost editor build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 build/ci-logs/editor-vacancy 1,1.25,1.5,2 | tee build/ci-logs/editor-vacancy.txt
           build/VacancyHost_artefacts/Release/VacancyHost editor "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" build/ci-logs/editor-vacancy-fx 1,1.25,1.5,2 | tee build/ci-logs/editor-vacancy-fx.txt
       # Azure Artifact Signing (docs/RELEASING.md, Windows): only for pushes to main and manual runs, never
@@ -614,6 +623,9 @@ jobs:
       - name: Install with the installer (silent), as a customer would
         timeout-minutes: 15
         run: bash scripts/ci-windows-install-test.sh install "dist-windows/VACANCY Installer.exe" build/ci-logs/install ${{ steps.signing.outputs.enabled == 'true' && '--signed' || '' }}
+      - name: Licensing gate (the installed VST3s have no test bypass)
+        timeout-minutes: 5
+        run: python3 scripts/ci-check-no-license-bypass.py "$(cygpath -w '/c/Program Files/Common Files/VST3/VACANCY.vst3')" "$(cygpath -w '/c/Program Files/Common Files/VST3/VACANCY FX.vst3')"
       # 2026-12-14: after the install, so that it checks the installer and the uninstaller it installed
       # (the one Inno Setup embedded and signed while compiling).
       - name: Verify the installer signature (the installer and the installed uninstaller)
@@ -644,6 +656,8 @@ jobs:
           mkdir -p "$WTEMP/pluginval"
           python3 -m zipfile -e "$WTEMP/pluginval.zip" "$WTEMP/pluginval"   # (the windows-2025 image no longer has unzip)
           ls "$WTEMP/pluginval"
+      # The installed, shipped (licensed) build with no license on the runner: VACANCY is silent and VACANCY FX
+      # a clean bypass, which pluginval accepts.
       - name: pluginval at strictness 8 on the installed VACANCY and VACANCY FX
         timeout-minutes: 45
         run: |
@@ -695,6 +709,54 @@ jobs:
           name: VACANCY-dev-Windows
           path: dist-windows/dev/
           if-no-files-found: error
+      # 1.0.1: everything shipped is staged above. The same tree is now reconfigured as a test build
+      # (WINDWARD_TEST_LICENSE_BYPASS, which only changes Source/Licensing/Licensing.cpp) and the test
+      # programs and the VST3s are rebuilt for the suites and the renders. These VST3s are never packaged:
+      # they go only to the crosscheck job (VACANCY-ci-plugins-windows, kept 3 days).
+      - name: Reconfigure as a test build and build the test programs and test VST3s (never packaged)
+        run: |
+          cmake -S . -B build -DWINDWARD_TEST_LICENSE_BYPASS=ON
+          cmake --build build --parallel 4 --target LiminalTests TapewornFXTests VacancyHost LIMINAL_VST3 TapewornFX_VST3
+          python3 scripts/ci-check-no-license-bypass.py --expect-bypass build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3"
+          python3 scripts/ci-check-no-license-bypass.py dist-windows/dev "dist-windows/${{ steps.customer.outputs.name }}"
+          mkdir -p dist-windows/ci-plugins
+          cp -R build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" dist-windows/ci-plugins/
+      # The same suites as Linux. Groups that time themselves can miss on a shared runner: one re-run.
+      - name: Processor tests (full suite)
+        timeout-minutes: 75
+        env:
+          TEST_SHARD_TIMEOUT: "1500"   # a shard that hangs is stopped and reported, not left to the job timeout
+        run: |
+          if ! bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs; then
+            echo "::warning title=Processor tests::a group failed; re-running the suite once (timing on a shared runner)"
+            bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests build/test-logs-retry
+          fi
+      - name: VACANCY FX processor tests (full suite)
+        timeout-minutes: 45
+        run: |
+          set -o pipefail
+          if ! build/TapewornFXTests_artefacts/Release/TapewornFXTests --snapshot build/test-logs/fx-editor.png > build/test-logs/fx-tests.txt 2>&1; then
+            grep -E '^FAIL|^MISS|passed, ' build/test-logs/fx-tests.txt || tail -30 build/test-logs/fx-tests.txt
+            echo "::warning title=VACANCY FX tests::a group failed; re-running once (timing on a shared runner)"
+            build/TapewornFXTests_artefacts/Release/TapewornFXTests --snapshot build/test-logs/fx-editor.png | tee build/test-logs/fx-tests-retry.txt
+          else
+            grep -E '^FAIL|^MISS|\[metric\]|passed, ' build/test-logs/fx-tests.txt
+          fi
+      - name: VST3 host render and saved states (test build; compared with Linux in the crosscheck jobs)
+        run: |
+          set -o pipefail
+          mkdir -p build/crossplatform/windows build/ci-logs
+          build/VacancyHost_artefacts/Release/VacancyHost render build/LIMINAL_artefacts/Release/VST3/VACANCY.vst3 build/crossplatform/windows/vacancy | tee build/crossplatform/windows/vacancy.txt
+          build/VacancyHost_artefacts/Release/VacancyHost render "build/TapewornFX_artefacts/Release/VST3/VACANCY FX.vst3" build/crossplatform/windows/vacancy-fx | tee build/crossplatform/windows/vacancy-fx.txt
+          python3 scripts/ci-hash-inputs.py build/crossplatform/windows/inputs.sha256 build/samples build/captures
+      - name: Upload the test-build VST3s (for the cross-platform check only, never shipped)
+        timeout-minutes: 15
+        uses: actions/upload-artifact@v4
+        with:
+          name: VACANCY-ci-plugins-windows
+          path: dist-windows/ci-plugins/
+          if-no-files-found: error
+          retention-days: 3
       - name: Upload the renders and states for the crosscheck jobs
         timeout-minutes: 15
         uses: actions/upload-artifact@v4
@@ -744,7 +806,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/download-artifact@v4
         with:
-          name: VACANCY-dev-Windows
+          name: VACANCY-ci-plugins-windows   # the test-build VST3s (the shipped ones are silent without a license)
           path: x/plugins
       - uses: actions/download-artifact@v4
         with:

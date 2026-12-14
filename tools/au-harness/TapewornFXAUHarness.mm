@@ -21,7 +21,7 @@
 //
 // Usage:
 //   TapewornFXAUHarness [--strict] [--no-window] [--component aufx:Tpfx:Wnwd]
-//                 [--only v2-oop|v2-inproc|auaudiounit] [--tapeworn-fx-state file]
+//                 [--only v2-oop|v2-inproc|auaudiounit] [--tapeworn-fx-state file] [--unlicensed]
 //
 // Without --strict the harness reports and exits 0 (used to characterise an
 // old build). With --strict any FAIL gives exit code 1. Exit code 2 means the
@@ -164,6 +164,10 @@ const char* harnessArchitecture() {
 
 constexpr const char* pluginImageNeedle = "VACANCY FX.component/Contents/MacOS/";
 std::string oldStatePath;   // --tapeworn-fx-state: a state TAPEWORN FX saved (VACANCY FX's old name)
+// --unlicensed (1.0.1): the shipped build with no license on this computer (CI's runners). VACANCY FX is
+// then a clean bypass by design: the input, delayed by the reported latency. The checks that expect
+// its processing (Output changes the level) check that the input passes through instead.
+bool unlicensed = false;
 
 // Out-of-process rendering goes through Apple's render pipe, which expects a host's
 // timing: one block per block-duration with host time set, and playback stopped
@@ -616,7 +620,8 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
         r.check(res.finite, "output is finite");
         r.check(res.rmsDb() > -40.0, "default settings are audible (> -40 dBFS for a -15 dBFS sine)", strf("%.1f dBFS", res.rmsDb()));
         r.check(toDb(res.outRms[1]) > -40.0, "right channel is written", strf("R %.1f dBFS", toDb(res.outRms[1])));
-        r.info("default processing changes the signal", strf("output minus input = %.1f dB relative to input", res.diffDb()));
+        if (unlicensed) r.check(res.diffDb() < -40.0, "[unlicensed build] the input passes through (residual < -40 dB, latency compensated)", res.describe());
+        else r.info("default processing changes the signal", strf("output minus input = %.1f dB relative to input", res.diffDb()));
 
         // 2. Host bypass (kAudioUnitProperty_BypassEffect) passes the input through.
         UInt32 on = 1, off = 0;
@@ -640,8 +645,12 @@ void v2Suite(Report& r, AudioComponent component, bool outOfProcess, bool useWin
             auto before = host.render(1.5, 0.5);
             s = setParameter(unit, output->id, output->info.minValue);
             auto after = host.render(1.5, 0.5);
-            r.check(s == noErr && before.rmsDb() - after.rmsDb() > 12.0, "AudioUnitSetParameter(Output -> minimum) is audible",
-                    strf("%.1f dBFS -> %.1f dBFS (at Mix 0)", before.rmsDb(), after.rmsDb()));
+            if (unlicensed)
+                r.check(s == noErr && before.diffDb() < -40.0 && after.diffDb() < -40.0, "AudioUnitSetParameter(Output -> minimum) is accepted [unlicensed build: the input passes through]",
+                        strf("%.1f dB / %.1f dB residual", before.diffDb(), after.diffDb()));
+            else
+                r.check(s == noErr && before.rmsDb() - after.rmsDb() > 12.0, "AudioUnitSetParameter(Output -> minimum) is audible",
+                        strf("%.1f dBFS -> %.1f dBFS (at Mix 0)", before.rmsDb(), after.rmsDb()));
             setParameter(unit, output->id, original);
             if (mixForOutput != nullptr) setParameter(unit, mixForOutput->id, mixWas);
             host.render(1.0, 0.0);
@@ -947,8 +956,12 @@ void auAudioUnitSuite(Report& r, AudioComponentDescription description, bool use
         output.value = output.minValue;
         auto after = render(1.5, 0.5);
         if (mixForOutput != nil) mixForOutput.value = mixWas;
-        r.check(before.rmsDb() - after.rmsDb() > 12.0, "AUParameter(Output -> minimum) is audible",
-                strf("%.1f dBFS -> %.1f dBFS", before.rmsDb(), after.rmsDb()));
+        if (unlicensed)
+            r.check(before.diffDb() < -40.0 && after.diffDb() < -40.0, "AUParameter(Output -> minimum) is accepted [unlicensed build: the input passes through]",
+                    strf("%.1f dB / %.1f dB residual", before.diffDb(), after.diffDb()));
+        else
+            r.check(before.rmsDb() - after.rmsDb() > 12.0, "AUParameter(Output -> minimum) is audible",
+                    strf("%.1f dBFS -> %.1f dBFS", before.rmsDb(), after.rmsDb()));
         output.value = original;
     } else if (description.componentManufacturer == fourCC("Wnwd")) {
         r.check(false, "parameter named Output exists");
@@ -1051,6 +1064,7 @@ int main(int argc, const char* argv[]) {
             else if (a == "--only" && i + 1 < argc) only = argv[++i];
             else if (a == "--component" && i + 1 < argc) componentText = argv[++i];
             else if (a == "--tapeworn-fx-state" && i + 1 < argc) oldStatePath = argv[++i];
+            else if (a == "--unlicensed") unlicensed = true;
             else { std::fprintf(stderr, "unknown argument %s\n", a.c_str()); return 64; }
         }
         if (componentText.size() != 14 || componentText[4] != ':' || componentText[9] != ':') {

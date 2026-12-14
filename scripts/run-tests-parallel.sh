@@ -15,7 +15,7 @@ run() {
     if [[ -n "$limit" && -x /usr/bin/timeout ]]; then /usr/bin/timeout -k 30 "$limit" "$@"; else "$@"; fi
 }
 
-run "$tests" --only parameters,smoke,power,state,choir,box > "$logs/1-core.txt" 2>&1 &
+run "$tests" --only parameters,smoke,licensing,power,state,choir,box > "$logs/1-core.txt" 2>&1 &
 run "$tests" --only midi,piano,synth,glass > "$logs/2-midi.txt" 2>&1 &
 run "$tests" --only levels,rates,determinism,instruments,drone > "$logs/3-levels.txt" 2>&1 &
 run "$tests" --only editor --snapshot "$logs/editor.png" > "$logs/4-editor.txt" 2>&1 &

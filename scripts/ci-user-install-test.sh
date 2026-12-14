@@ -127,22 +127,22 @@ suites="v2-oop v2-inproc"
 states_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/tools/au-harness"
 old_states=(--liminal-state "$states_dir/liminal-session.state" --tapeworn-state "$states_dir/tapeworn-session.state")
 fx_old_state=(--tapeworn-fx-state "$states_dir/tapeworn-fx-session.state")
-for suite in $suites; do run_check "harness-arm64-$suite" /usr/bin/arch -arm64 "$harness" --strict --only "$suite" "${old_states[@]}"; done
-run_diagnostic harness-arm64-auaudiounit /usr/bin/arch -arm64 "$harness" --only auaudiounit
+for suite in $suites; do run_check "harness-arm64-$suite" /usr/bin/arch -arm64 "$harness" --unlicensed --strict --only "$suite" "${old_states[@]}"; done
+run_diagnostic harness-arm64-auaudiounit /usr/bin/arch -arm64 "$harness" --unlicensed --only auaudiounit
 # VACANCY FX: auval for an effect (aufx) and its harness, out-of-process and in-process (gates).
 # shellcheck disable=SC2086
 run_check auval-fx-arm64 /usr/bin/arch -arm64 /usr/bin/auval $strict -v aufx Tpfx Wnwd
-for suite in $suites; do run_check "harness-fx-arm64-$suite" /usr/bin/arch -arm64 "$fx_harness" --strict --only "$suite" "${fx_old_state[@]}"; done
-run_diagnostic harness-fx-arm64-auaudiounit /usr/bin/arch -arm64 "$fx_harness" --only auaudiounit
+for suite in $suites; do run_check "harness-fx-arm64-$suite" /usr/bin/arch -arm64 "$fx_harness" --unlicensed --strict --only "$suite" "${fx_old_state[@]}"; done
+run_diagnostic harness-fx-arm64-auaudiounit /usr/bin/arch -arm64 "$fx_harness" --unlicensed --only auaudiounit
 if /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
     # shellcheck disable=SC2086
     run_check auval-x86_64 /usr/bin/arch -x86_64 /usr/bin/auval $strict -v aumu Lmnl Veil
-    for suite in $suites; do run_check "harness-x86_64-$suite" /usr/bin/arch -x86_64 "$harness" --strict --only "$suite" "${old_states[@]}"; done
-    run_diagnostic harness-x86_64-auaudiounit /usr/bin/arch -x86_64 "$harness" --only auaudiounit
+    for suite in $suites; do run_check "harness-x86_64-$suite" /usr/bin/arch -x86_64 "$harness" --unlicensed --strict --only "$suite" "${old_states[@]}"; done
+    run_diagnostic harness-x86_64-auaudiounit /usr/bin/arch -x86_64 "$harness" --unlicensed --only auaudiounit
     # shellcheck disable=SC2086
     run_check auval-fx-x86_64 /usr/bin/arch -x86_64 /usr/bin/auval $strict -v aufx Tpfx Wnwd
-    for suite in $suites; do run_check "harness-fx-x86_64-$suite" /usr/bin/arch -x86_64 "$fx_harness" --strict --only "$suite" "${fx_old_state[@]}"; done
-    run_diagnostic harness-fx-x86_64-auaudiounit /usr/bin/arch -x86_64 "$fx_harness" --only auaudiounit
+    for suite in $suites; do run_check "harness-fx-x86_64-$suite" /usr/bin/arch -x86_64 "$fx_harness" --unlicensed --strict --only "$suite" "${fx_old_state[@]}"; done
+    run_diagnostic harness-fx-x86_64-auaudiounit /usr/bin/arch -x86_64 "$fx_harness" --unlicensed --only auaudiounit
 else
     echo "::error::Rosetta unavailable: the x86_64 slice was not validated"; status=1
 fi
