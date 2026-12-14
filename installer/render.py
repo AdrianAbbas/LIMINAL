@@ -38,6 +38,9 @@ def load_product(path):
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", product["accent"]):
         sys.exit("render.py: 'accent' must be #rrggbb")
     product.setdefault("min_windows", "10 or 11")
+    # Licensing (VACANCY 1.0.1): the trial's length and where to buy, for the Activate section.
+    product.setdefault("trial_days", "7")
+    product.setdefault("buy_url", "windwardaudio.ca")
     return product
 
 
@@ -259,6 +262,7 @@ def main():
         "MIN_MACOS": product["min_macos"], "MIN_MACOS_NAME": product["min_macos_name"],
         "DISK_SPACE": args.disk_space, "PLUGIN_NAMES": joined,
         "MIN_WINDOWS": product["min_windows"], "DISK_SPACE_WINDOWS": args.disk_space_windows or args.disk_space,
+        "TRIAL_DAYS": str(product["trial_days"]), "BUY_URL": product["buy_url"],
     }
     html_values = {k: esc(v) for k, v in values.items()}
     html_values["STYLE"] = (TEMPLATES / "style.css").read_text(encoding="utf-8").strip()

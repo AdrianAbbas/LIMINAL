@@ -3214,3 +3214,20 @@ the other: parameters the same, the same numbers):
 Loudness differences 0.00 dB, worst third-octave band 0.01 dB. 10 of 844 prepared capture files differ
 in their last bits between the Linux and Windows preparation (floating-point rounding); they account for the
 residue in the presets that use those rooms.
+
+## Licensing 2026-12-14 — VACANCY and VACANCY FX 1.0.1
+
+Moonbase activation, a 7-day trial and offline activation for both plug-ins (one product, `vacancy`:
+one license or trial unlocks both). `Source/Licensing/Licensing.{h,cpp}` owns Moonbase's JUCE module
+controller (`moonbase_licensing`, FetchContent in module-only mode, pinned to commit `3f4c0cb`, the
+fix after v4.18.0 that keeps `-fvisibility=hidden` on JUCE's `.mm` files); the processor reads only its
+lock-free flag. Locked: the instrument fades out on the Power smoother and is then exactly silent; the
+effect cross-fades into its own Bypass path (the input, delayed by the reported latency). Parameters,
+IDs, AU codes, VST3 class IDs and the saved state are unchanged; the license is never part of a state.
+`Source/Licensing/LicenseUi.{h,cpp}`: the module's overlay in VACANCY's palette and font with a bar for
+the trial and Buy, and the license line in the header (`docs/snapshots/license-overlay.png`).
+`WINDWARD_TEST_LICENSE_BYPASS` (default OFF) compiles only `Licensing.cpp` with the bypass, so CI flips
+the shipped tree to a test build after packaging and rebuilds only what the tests need (seconds).
+`scripts/ci-check-no-license-bypass.py` guards every shipped artifact; the AU harnesses gained
+`--unlicensed`. The moonbase.sh documentation page could not be fetched from the build environment; the
+integration follows the same SDK's own guide (`docs/juce-module.md` in moonbase-cpp).

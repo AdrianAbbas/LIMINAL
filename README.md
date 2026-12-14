@@ -54,7 +54,7 @@ plug-ins, VACANCY and VACANCY FX, side by side.
 
 ## Install (Windows)
 
-Download `VACANCY-1.0-Windows` (served as `VACANCY-1.0-Windows.zip`) from the latest successful
+Download `VACANCY-1.0.1-Windows` (served as `VACANCY-1.0.1-Windows.zip`) from the latest successful
 **Native build** run on `main`, unzip it and run `VACANCY Installer.exe`. It installs both plug-ins,
 as VST3, to `C:\Program Files\Common Files\VST3`, with an uninstaller listed in Apps as
 "Windward Audio VACANCY". Presets you save go to `%APPDATA%\Windward Audio\VACANCY\Presets` (and
@@ -62,14 +62,40 @@ as VST3, to `C:\Program Files\Common Files\VST3`, with an uninstaller listed in 
 open on either platform. Paths, signing and CI: [`docs/RELEASING.md`](docs/RELEASING.md#windows);
 hand checks in REAPER: [`MANUAL_TEST.md`](MANUAL_TEST.md); changes: [`CHANGELOG.md`](CHANGELOG.md).
 
+## Licensing (1.0.1)
+
+Both plug-ins are activated with Moonbase (`https://ljprecords.moonbase.sh`, product `vacancy`): one
+license or one 7-day trial unlocks VACANCY and VACANCY FX together, on up to 3 computers, with offline
+activation for computers without internet and Deactivate to move a license. The code is in
+[`Source/Licensing/`](Source/Licensing/): the processor owns one `windward::Licensing` (Moonbase's JUCE
+module `moonbase_licensing`, fetched by CMake and pinned to a commit), which checks the license on the
+message thread and the module's own threads; the audio thread only reads a lock-free flag. Not
+licensed, VACANCY is silent and VACANCY FX a clean, latency-compensated bypass; parameters and saved
+state are never touched, and the editor shows Moonbase's activation overlay in VACANCY's colours, with
+the license line at the top right. The license lives in the module's device-bound file
+(`Windward Audio/VACANCY/license.mb` in the user's application data), never in a song.
+
+The account's public verification keys are `config/moonbase_keyset.json`, embedded at build time (CI
+checks it holds exactly the two expected keys).
+
+**Test builds.** The suites and renders need sound, so they need a test build:
+`-DWINDWARD_TEST_LICENSE_BYPASS=ON` opens the license gate (it changes only
+`Source/Licensing/Licensing.cpp`). It is OFF by default, and every released, signed or packaged build
+is built with it OFF: CI checks the shipped bundles, packages and installed copies for the test build's
+marker (`scripts/ci-check-no-license-bypass.py`) and fails if it is there. pluginval and auval run on
+the shipped builds (silent without a license, which they accept).
+
 ## Build
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release   # add -DJUCE_PATH=... to use a local JUCE 8.0.16
+# a test build (the suites need sound without a license); for a release, leave the option out (OFF)
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWINDWARD_TEST_LICENSE_BYPASS=ON   # add -DJUCE_PATH=... to use a local JUCE 8.0.16
 cmake --build build --parallel 4
 bash scripts/run-tests-parallel.sh build/LiminalTests_artefacts/Release/LiminalTests
 build/TapewornFXTests_artefacts/Release/TapewornFXTests          # VACANCY FX's suite
 ```
+
+On Linux the licensing module needs libcurl (`libcurl4-openssl-dev`).
 
 On Windows (Visual Studio 2022 or later, x64 Developer Command Prompt or `ilammy/msvc-dev-cmd` in CI):
 

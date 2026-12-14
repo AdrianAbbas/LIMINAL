@@ -10,8 +10,8 @@ for the macOS part) for the round trip.
 
 ### 1. Install
 
-1. From the latest green **Native build** run on `main`, download the artifact `VACANCY-1.0-Windows`
-   (GitHub serves it as `VACANCY-1.0-Windows.zip`) and unzip it. It holds exactly two files:
+1. From the latest green **Native build** run on `main`, download the artifact `VACANCY-1.0.1-Windows`
+   (GitHub serves it as `VACANCY-1.0.1-Windows.zip`) and unzip it. It holds exactly two files:
    `VACANCY Installer.exe` and `VACANCY - Read Me.pdf`.
 2. Right-click `VACANCY Installer.exe` > Properties > Digital Signatures: one SHA-256 signature by
    the Windward Audio certificate, with a timestamp. (A run without signing secrets gives an unsigned
@@ -67,3 +67,57 @@ for the macOS part) for the round trip.
 3. The saved presets in `%APPDATA%\Windward Audio` are still there.
 4. REAPER, after a re-scan, no longer lists the plug-ins; a project using them opens with them offline.
 5. Reinstall: everything works again, and the saved presets are listed.
+
+## Licensing (1.0.1, macOS and Windows)
+
+On a Mac (Logic Pro or GarageBand, and one VST3 host) and a Windows PC (REAPER), with the 1.0.1
+installers from a green signed run, a Moonbase test customer with a VACANCY license (3 activations),
+and a second, new free account for the trial. Start with no license on either computer: delete
+`~/Library/Windward Audio/VACANCY/license.mb` (macOS) or `%APPDATA%\Windward Audio\VACANCY\license.mb`
+(Windows) if it exists.
+
+### 1. Not activated
+
+1. Open a song saved with 1.0.0 that uses both plug-ins. Both load; the activation overlay covers
+   each window (VACANCY's colours, its font), with Activate online, the offline link,
+   **START 7-DAY TRIAL** and **BUY VACANCY**. The header line says NOT ACTIVATED.
+2. Play: VACANCY is silent; VACANCY FX passes the track through unchanged and in time (no click when
+   it starts). Every parameter shows its saved value; save the song, reopen it: still the same.
+3. **BUY VACANCY** opens https://windwardaudio.ca/vacancy in the browser.
+
+### 2. Trial
+
+1. Click **START 7-DAY TRIAL**. Without an account the browser asks you to sign in or create a free
+   account (Moonbase requires it); with the new free account, the trial starts.
+2. Within a few seconds both plug-ins (and every other open instance) unlock; the header says
+   TRIAL: 7 DAYS LEFT (or 6, by the time of day). Sound comes back without a click.
+3. The same account cannot start a second trial on this computer after deactivating (Moonbase refuses).
+4. Trial end: in the Moonbase dashboard, shorten the test trial (or wait); when it ends the plug-in
+   locks while open, shows the "trial has ended" screen, and goes silent / bypassed.
+
+### 3. Activate online
+
+1. From the trial (or NOT ACTIVATED), click ACTIVATE in the header or **Activate online** on the overlay;
+   sign in with the licensed test customer in the browser and confirm.
+2. The plug-ins unlock; the header says LICENSED TO and the customer's email, with DEACTIVATE.
+   VACANCY FX in another track, and the other format (AU / VST3), are unlocked too, with no reload.
+3. Quit and reopen the host, offline (Wi-Fi off): still licensed (validated on the computer).
+4. Copy the license file and a song to another computer: it does not unlock there (the license is bound
+   to the computer it was activated on).
+
+### 4. Offline activation
+
+1. On a computer with the network off and no license: overlay > "No internet? Activate offline" >
+   save the activation request file.
+2. On another computer with internet: open the activation page the overlay names, sign in, upload the
+   file, download the license file.
+3. Back on the offline computer, drop the license file on the overlay (or choose it): it unlocks, says
+   LICENSED TO ... (OFFLINE), and stays unlocked across restarts with no network.
+
+### 5. Deactivate and move
+
+1. Click DEACTIVATE in the header, confirm. Both plug-ins lock (silent / bypassed) and the overlay comes
+   back; the song keeps its settings. In the Moonbase dashboard the activation is gone (2 of 3 used
+   becomes 1).
+2. Activate on the second computer (the other platform). Activate a third and a fourth computer: the
+   fourth is refused until one is deactivated.

@@ -41,8 +41,12 @@ id (`vacancy`), `<version>` the marketing version (`1.0`). All three come from `
 
 Same template for every product (`installer/templates/readme-pdf.txt.in`), A4, sections in this order:
 what it is, system requirements, install, where to find it (GarageBand, Logic Pro, other music apps),
-presets (location of the customer's own presets), updates, uninstall (exact paths of every installed
-bundle, then the presets folders), support.
+activate (online activation, the free trial, offline activation, moving a license to another
+computer; 2026-12-14, licensing), presets (location of the customer's own presets), updates,
+uninstall (exact paths of every installed bundle, then the presets folders), support. The Windows
+section points to the activate section rather than repeating it. The installer's Read Me page (macOS)
+and Information page (Windows) say in two lines that the product is activated on first use, or
+tried free.
 
 ## Behaviour
 
@@ -56,7 +60,7 @@ bundle, then the presets folders), support.
 
 | File | Purpose | Per product? |
 | --- | --- | --- |
-| `product.json` | name, id, marketing version, one-line description, accent colour, minimum macOS, plug-ins (`name`, `kind`: `instrument` or `effect`) | **yes - the only per-product file** |
+| `product.json` | name, id, marketing version, one-line description, accent colour, minimum macOS, trial length (`trial_days`), store page (`buy_url`), plug-ins (`name`, `kind`: `instrument` or `effect`) | **yes - the only per-product file** |
 | `templates/welcome.html.in`, `readme.html.in`, `conclusion.html.in`, `style.css` | installer pages | no |
 | `templates/distribution.xml.in` | productbuild distribution: title, pages, backgrounds, licence, choices, identifiers | no |
 | `templates/readme-pdf.txt.in` | Read Me PDF text | no |
@@ -67,7 +71,8 @@ bundle, then the presets folders), support.
 | `make-backgrounds.py` | draws the two backgrounds (Pillow, Inter font); run once per product, commit the PNGs | no |
 
 Templates use `@PRODUCT@`, `@ID@`, `@VERSION@`, `@PKG_VERSION@`, `@DESCRIPTION@`, `@MIN_MACOS@`,
-`@MIN_MACOS_NAME@`, `@DISK_SPACE@`, `@PLUGIN_NAMES@`; `@EACH_PLUGIN@ ... @END@` repeats once per plug-in
+`@MIN_MACOS_NAME@`, `@DISK_SPACE@`, `@PLUGIN_NAMES@`, `@TRIAL_DAYS@`, `@BUY_URL@` (`product.json`'s
+`trial_days` and `buy_url`, 2026-12-14); `@EACH_PLUGIN@ ... @END@` repeats once per plug-in
 with `@NAME@`, `@KIND@`, `@KIND_ARTICLE@`, `@GARAGEBAND_PATH@`, `@LOGIC_PATH@`, `@OTHER_PATH@`.
 
 ## Applying it to a product

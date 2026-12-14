@@ -34,6 +34,24 @@ Songs and presets move freely between the two: a song saved on a Mac opens on Wi
 :: Other music apps
 Rescan plug-ins if your app asks, then look for Windward Audio (or the plug-in's name) in the instrument or effect list, as AU or VST3.
 
+== Activate
+@PRODUCT@ needs to be activated on each computer you use it on. One license (or one trial) unlocks @PLUGIN_NAMES@ together, and can be active on up to 3 computers at a time. Until it is activated, the plug-ins still open and keep every setting in your songs, but @PRODUCT@ is silent and the effect passes your sound through unchanged; the window shows the activation screen.
+:: Activate online
+1. Open @PRODUCT@ (or any of the plug-ins) in your music app.
+2. On the activation screen, click Activate online. Your web browser opens: sign in with the account you bought @PRODUCT@ with, and confirm.
+3. Back in your music app, the plug-in unlocks within a few seconds. The top right of its window then says "Licensed to" and your email address.
+:: Free @TRIAL_DAYS@-day trial
+Click Start @TRIAL_DAYS@-day trial on the activation screen and sign in with a free account (or create one) when your browser asks. Everything works during the trial; the top right of the window counts down the days left. To keep using @PRODUCT@ after the trial, buy a license at @BUY_URL@ (the activation screen's Buy @PRODUCT@ button opens it) and click Activate.
+:: Offline activation (a computer without internet)
+1. On the activation screen, click "No internet? Activate offline" and save the activation request file.
+2. Copy that file to a computer with internet, open the activation page shown on the screen there, sign in and upload the file. You get a license file back.
+3. Copy the license file to the offline computer and drop it on the activation screen (or click to choose it). @PRODUCT@ unlocks and stays unlocked without internet.
+:: Move your license to another computer
+1. On the old computer, click Deactivate at the top right of the plug-in's window (or open the license details there and choose Deactivate). This hands back that computer's activation; your songs and settings are kept.
+2. On the new computer, install @PRODUCT@ and activate it as above.
+If the old computer is lost or broken, write to support@windwardaudio.com to free its activation.
+> The license is tied to the computer it was activated on: copying files or songs to another computer does not activate it there.
+
 == Presets
 The factory presets are built into the plug-ins. Presets you save are kept in:
 @EACH_PLUGIN@    ~/Library/Windward Audio/@NAME@/Presets
@@ -65,6 +83,8 @@ To remove your saved presets as well, also move these to the Trash:
 @EACH_PLUGIN@- @NAME@ in REAPER: @REAPER_PATH@.
 @END@
 - Other music apps: rescan VST3 plug-ins if your app asks, then look for Windward Audio (or the plug-in's name) in the instrument or effect list.
+:: Activate
+Activating, the free @TRIAL_DAYS@-day trial, offline activation and moving your license work exactly as on a Mac: see Activate above. A license counts each Mac and each Windows PC as one of its 3 computers.
 :: Presets
 The factory presets are built into the plug-ins. Presets you save are kept in:
 @EACH_PLUGIN@    %APPDATA%\Windward Audio\@NAME@\Presets

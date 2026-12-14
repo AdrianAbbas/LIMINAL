@@ -44,6 +44,24 @@ Tag pushes (`v*`) are not signing runs. To publish a signed release, push the ta
 **Run workflow** on that tag: the run signs and notarises, and the `release` job (which runs for
 `refs/tags/v*`) attaches `VACANCY-1.0-macOS.zip` (`VACANCY Installer.pkg` and the Read Me) to the GitHub Release.
 
+## Licensing and test builds (1.0.1)
+
+Every release, signed or packaged build is configured **without** `WINDWARD_TEST_LICENSE_BYPASS` (the
+default, OFF). That option opens the license gate for test builds only. In CI:
+
+- macOS and Windows build, check, sign, package, install, auval / pluginval and upload the shipped
+  (licensed) plug-ins first. `scripts/ci-check-no-license-bypass.py` fails the job if any shipped
+  bundle, the developer zip, the expanded `VACANCY.pkg` or the installed Windows VST3s carry the test
+  build's marker, or do not contain Moonbase's licensing code.
+- Then the same tree is reconfigured with the option ON (it changes only
+  `Source/Licensing/Licensing.cpp`) and only the test programs (and, on Windows, the VST3s for the
+  cross-platform renders, artifact `VACANCY-ci-plugins-windows`, never shipped) are rebuilt and run.
+- The Linux job ships nothing and is a test build throughout.
+- auval, the AU host harnesses (`--unlicensed`) and pluginval run on the shipped builds with no license
+  on the runner: VACANCY is silent and VACANCY FX passes its input through, which they accept.
+
+No secret is needed for licensing: `config/moonbase_keyset.json` holds only public verification keys.
+
 ## Secrets (Settings > Secrets and variables > Actions)
 
 | Secret | Contents |

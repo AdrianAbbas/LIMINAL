@@ -25,3 +25,17 @@ treated layer inside the instrument), the preparation script is public in this r
 the credit is given here, in the README and in the DEVLOG. The product itself (its interface,
 parameter names and preset names) carries no brand names; the prepared sets are called
 `ww-flute` and `ww-clarinet`.
+
+## Moonbase licensing (1.0.1): code linked into both plug-ins
+
+| | |
+|---|---|
+| What | `moonbase_licensing`, Moonbase's JUCE module (activation, trial, offline activation, the activation overlay) |
+| Official source | https://github.com/Moonbase-sh/moonbase-cpp, fetched at configure time by CMake (FetchContent), never committed |
+| Version used | commit `3f4c0cb2737acc6d83e96cb9212597131f8d1d75` (v4.18.0 and the following build fix, #60) |
+| Licence | **MIT** (Copyright (c) 2026 Moonbase AS), the repository's `LICENSE` |
+| Bundled inside it | nlohmann/json (MIT, `modules/moonbase_licensing/vendor/nlohmann`); mldsa-native, the ML-DSA signature verifier (Apache-2.0 OR ISC OR MIT, `include/moonbase/detail/mldsa/LICENSE`) |
+
+`config/moonbase_keyset.json` holds only the account's **public** license-verification keys (a JWK
+Set), which are safe to publish; CI checks that it parses and holds exactly the two expected keys
+(`scripts/ci-check-keyset.py`).

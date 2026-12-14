@@ -20,6 +20,12 @@ your app asks.
 @EACH_PLUGIN@  - @NAME@ in REAPER: @REAPER_PATH@
 @END@
 
+ACTIVATE
+
+When you first open @PRODUCT@, activate it with your Windward Audio account, or
+start a free @TRIAL_DAYS@-day trial. One license unlocks @PLUGIN_NAMES@ on up to
+3 computers.
+
 The Read Me PDF in the download has the details.
 
 SUPPORT
